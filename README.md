@@ -1,0 +1,40 @@
+# Workout Tracker
+
+A personal, offline-first workout tracker (PWA). React + TypeScript + Vite,
+Tailwind, Dexie (IndexedDB). All data stays on the device.
+
+## Run
+
+```sh
+npm install
+npm run dev          # http://localhost:5173
+npm run dev:phone    # also reachable from your phone on the same Wi-Fi
+npm test             # unit tests
+npm run build        # type check + production build into dist/
+```
+
+## Structure
+
+```
+src/
+  domain/      pure logic, no UI or database
+    types.ts         data model
+    progression.ts   next-target rule (+ tests)
+    rotation.ts      which workout is next (+ tests)
+    dates.ts, format.ts, ids.ts
+  db/          Dexie database and first-run seed data (+ tests)
+  hooks/       live queries used by screens
+  components/  shared UI (bottom nav, sheet, icons)
+  screens/     one file per screen
+```
+
+## Rules
+
+**Rotation.** The next workout is the one done least recently. A skipped or
+swapped workout therefore comes up next. A session counts as done once one
+set is logged. Days without training don't matter.
+
+**Progression.** If every planned set hits its target (both sides for
+unilateral exercises), add one step (default 1 rep / 5 s) to the last set
+below the highest value: 4,4,4 → 4,4,5 → 4,5,5 → 5,5,5. Otherwise keep the
+target. Targets can always be edited by hand.
