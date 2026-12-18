@@ -1,0 +1,194 @@
+/**
+ * Pure functions for creating and changing a workout session.
+ * Each returns a new Session; nothing here touches the database.
+ */
+
+import { newId, nowIso } from './ids';
+import type {
+  DateKey,
+  Exercise,
+  ExerciseKind,
+  ID,
+  Session,
+  SessionExercise,
+  SetEntry,
+  Timestamp,
+  WorkoutTemplate,
+} from './types';
+
+/** Target used for an exercise that isn't in any workout yet. */
+export const PLACEHOLDER_TARGET: Record<ExerciseKind, number[]> = {
+  reps: [5, 5, 5],
+  hold: [20, 20, 20],
+};
+
+/** Values logged for one set: one number, or one per side. */
+export type SetValues = { value: number } | { left: number; right: number };
+
+const emptySet = (): SetEntry => ({ id: newId() });
+
+export function isSetLogged(s: SetEntry): boolean {
+  return typeof s.value === 'number' || typeof s.left === 'number' || typeof s.right === 'number';
+}
+
+/** Target for set `index`; extra sets beyond the plan reuse the last value. */
+export function targetForSet(target: readonly number[], index: number): number {
+  if (target.length === 0) return 0;
+  return target[Math.min(index, target.length - 1)];
+}
+
+export function createSession(args: {
+  template: WorkoutTemplate;
+  exerciseById: ReadonlyMap<ID, Exercise>;
+  date: DateKey;
+  now?: Timestamp;
+}): Session {
+  const now = args.now ?? nowIso();
+  return {
+    id: newId(),
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+    date: args.date,
+    templateId: args.template.id,
+    status: 'in_progress',
+    startedAt: now,
+    finishedAt: null,
+    warmupDone: [],
+    exercises: args.template.exercises
+      .filter((te) => args.exerciseById.has(te.exerciseId))
+      .map((te) => ({
+        id: newId(),
+        exerciseId: te.exerciseId,
+        templateExerciseId: te.id,
+        target: [...te.target],
+        sets: te.target.map(emptySet),
+      })),
+    notes: '',
+    rpe: null,
+  };
+}
+
+function mapExercise(s: Session, exId: ID, fn: (e: SessionExercise) => SessionExercise): Session {
+  return { ...s, exercises: s.exercises.map((e) => (e.id === exId ? fn(e) : e)) };
+}
+
+function mapSet(s: Session, exId: ID, setId: ID, fn: (set: SetEntry) => SetEntry): Session {
+  return mapExercise(s, exId, (e) => ({
+    ...e,
+    sets: e.sets.map((set) => (set.id === setId ? fn(set) : set)),
+  }));
+}
+
+export function logSet(s: Session, exId: ID, setId: ID, values: SetValues): Session {
+  return mapSet(s, exId, setId, (set) =>
+    'value' in values
+      ? { id: set.id, value: values.value }
+      : { id: set.id, left: values.left, right: values.right },
+  );
+}
+
+export function clearSet(s: Session, exId: ID, setId: ID): Session {
+  return mapSet(s, exId, setId, (set) => ({ id: set.id }));
+}
+
+export function addSet(s: Session, exId: ID): Session {
+  return mapExercise(s, exId, (e) => ({ ...e, sets: [...e.sets, emptySet()] }));
+}
+
+export function removeSet(s: Session, exId: ID, setId: ID): Session {
+  return mapExercise(s, exId, (e) => ({ ...e, sets: e.sets.filter((set) => set.id !== setId) }));
+}
+
+/** Adds an exercise for this session only (the workout itself is unchanged). */
+export function addExercise(s: Session, exercise: Exercise, target: readonly number[]): Session {
+  const added: SessionExercise = {
+    id: newId(),
+    exerciseId: exercise.id,
+    target: [...target],
+    sets: target.map(emptySet),
+  };
+  return { ...s, exercises: [...s.exercises, added] };
+}
+
+/** Replaces an exercise for this session only. Logged sets are cleared. */
+export function swapExercise(
+  s: Session,
+  exId: ID,
+  exercise: Exercise,
+  target: readonly number[],
+): Session {
+  return mapExercise(s, exId, (e) => {
+    const original = e.swappedFromExerciseId ?? e.exerciseId;
+    return {
+      ...e,
+      exerciseId: exercise.id,
+      // Swapping back to the original undoes the swap.
+      swappedFromExerciseId: exercise.id === original ? undefined : original,
+      target: [...target],
+      sets: target.map(emptySet),
+    };
+  });
+}
+
+export function removeExercise(s: Session, exId: ID): Session {
+  return { ...s, exercises: s.exercises.filter((e) => e.id !== exId) };
+}
+
+export function toggleWarmup(s: Session, itemId: ID): Session {
+  const done = s.warmupDone.includes(itemId)
+    ? s.warmupDone.filter((id) => id !== itemId)
+    : [...s.warmupDone, itemId];
+  return { ...s, warmupDone: done };
+}
+
+export function setExerciseNotes(s: Session, exId: ID, notes: string): Session {
+  return mapExercise(s, exId, (e) => ({ ...e, notes }));
+}
+
+export function finishSession(s: Session, now: Timestamp = nowIso()): Session {
+  return { ...s, status: 'completed', finishedAt: now };
+}
+
+/** The target an exercise has in a workout, or a placeholder. */
+export function defaultTargetFor(exercise: Exercise, templates: readonly WorkoutTemplate[]): number[] {
+  for (const t of templates) {
+    if (t.deletedAt) continue;
+    const te = t.exercises.find((x) => x.exerciseId === exercise.id);
+    if (te) return [...te.target];
+  }
+  return [...PLACEHOLDER_TARGET[exercise.kind]];
+}
+
+export interface LastResult {
+  date: DateKey;
+  sets: SetEntry[];
+}
+
+/** Logged sets of this exercise from the most recent other session. */
+export function lastResultFor(
+  exerciseId: ID,
+  sessions: readonly Session[],
+  excludeSessionId?: ID,
+): LastResult | null {
+  const sorted = sessions
+    .filter((s) => !s.deletedAt && s.id !== excludeSessionId)
+    .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+  for (const s of sorted) {
+    const sets = s.exercises
+      .filter((e) => e.exerciseId === exerciseId)
+      .flatMap((e) => e.sets.filter(isSetLogged));
+    if (sets.length > 0) return { date: s.date, sets };
+  }
+  return null;
+}
+
+/** "5 · 5 · 6" or, per side, "5/5 · 5/4" (left/right). */
+export function formatResult(sets: readonly SetEntry[], unilateral: boolean): string {
+  const n = (v: number | null | undefined) => (typeof v === 'number' ? String(v) : '–');
+  return sets.map((s) => (unilateral ? `${n(s.left)}/${n(s.right)}` : n(s.value))).join(' · ');
+}
+
+export function loggedSetCount(s: Session): number {
+  return s.exercises.reduce((sum, e) => sum + e.sets.filter(isSetLogged).length, 0);
+}

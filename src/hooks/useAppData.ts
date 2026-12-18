@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import type { Exercise, Settings } from '../domain/types';
-import { nextInRotation, rotationHistory } from '../domain/rotation';
+import { nextInRotation, rotationHistory, sessionCountsAsDone } from '../domain/rotation';
+import { todayKey } from '../domain/dates';
 
 /** Live settings; `undefined` while loading. */
 export function useSettings(): Settings | undefined {
@@ -14,7 +15,8 @@ export function updateSettings(changes: Partial<Omit<Settings, 'id'>>) {
 
 /**
  * Everything the Today screen needs, kept live: settings, templates, the
- * exercise lookup and the workout that's next in the rotation.
+ * exercise lookup, the workout that's next in the rotation, a workout in
+ * progress, and anything already finished today.
  */
 export function useTodayData() {
   return useLiveQuery(async () => {
@@ -30,12 +32,19 @@ export function useTodayData() {
     const activeTemplates = templates.filter((t) => !t.deletedAt);
     const exerciseById = new Map<string, Exercise>(exercises.map((e) => [e.id, e]));
     const nextTemplateId = nextInRotation(settings.rotation, rotationHistory(live));
-    const inProgress = live.find((s) => s.status === 'in_progress') ?? null;
+    const inProgress =
+      live
+        .filter((s) => s.status === 'in_progress')
+        .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1))[0] ?? null;
+    const today = todayKey();
+    const doneToday = live.filter(
+      (s) => s.date === today && s.status === 'completed' && sessionCountsAsDone(s),
+    );
 
     // Templates in rotation order first, then any others.
     const order = new Map(settings.rotation.map((id, i) => [id, i]));
     activeTemplates.sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999));
 
-    return { settings, templates: activeTemplates, exerciseById, nextTemplateId, inProgress };
+    return { settings, templates: activeTemplates, exerciseById, nextTemplateId, inProgress, doneToday };
   });
 }

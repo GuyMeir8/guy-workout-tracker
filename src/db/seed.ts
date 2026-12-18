@@ -5,12 +5,8 @@
 
 import { DEFAULT_STEP, type Exercise, type ExerciseKind, type Settings, type WorkoutTemplate } from '../domain/types';
 import { newId, nowIso } from '../domain/ids';
+import { PLACEHOLDER_TARGET } from '../domain/session';
 import type { WorkoutDB } from './db';
-
-const PLACEHOLDER_TARGET: Record<ExerciseKind, number[]> = {
-  reps: [5, 5, 5],
-  hold: [20, 20, 20],
-};
 
 interface ExerciseSeed {
   key: string;

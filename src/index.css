@@ -80,6 +80,7 @@ button {
   }
 }
 
+/* Ends at transform: none so it doesn't trap position: fixed children. */
 @keyframes rise-in {
   from {
     opacity: 0;
@@ -87,7 +88,7 @@ button {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 

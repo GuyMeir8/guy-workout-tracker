@@ -15,6 +15,7 @@
  */
 
 import type { ID, Session, Timestamp } from './types';
+import { isSetLogged } from './session';
 
 export interface CompletedWorkout {
   templateId: ID;
@@ -57,11 +58,7 @@ export function nextInRotation(
 /** A session counts as done once at least one set has been logged. */
 export function sessionCountsAsDone(session: Pick<Session, 'exercises' | 'deletedAt'>): boolean {
   if (session.deletedAt) return false;
-  return session.exercises.some((ex) =>
-    ex.sets.some(
-      (s) => typeof s.value === 'number' || typeof s.left === 'number' || typeof s.right === 'number',
-    ),
-  );
+  return session.exercises.some((ex) => ex.sets.some(isSetLogged));
 }
 
 export function rotationHistory(sessions: readonly Session[]): CompletedWorkout[] {

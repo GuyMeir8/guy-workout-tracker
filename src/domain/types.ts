@@ -158,6 +158,8 @@ export interface Settings {
   rotation: ID[];
   trainingDays: Weekday[];
   restTimerSec: number;
+  /** Start the rest timer automatically after each set (default on). */
+  restTimerAuto?: boolean;
   theme: Theme;
   updatedAt: Timestamp;
 }

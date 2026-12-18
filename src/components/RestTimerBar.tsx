@@ -1,0 +1,68 @@
+import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { alarm } from '../lib/feedback';
+import { formatClock, useNow } from '../hooks/useNow';
+
+interface RestTimerBarProps {
+  /** When the rest ends (ms since epoch). */
+  endsAt: number;
+  totalSec: number;
+  onAdjust: (deltaSec: number) => void;
+  onDismiss: () => void;
+}
+
+/** Floating rest countdown. Beeps and vibrates at zero, then hides itself. */
+export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss }: RestTimerBarProps) {
+  const now = useNow(250);
+  const remaining = (endsAt - now) / 1000;
+  const done = remaining <= 0;
+  const alarmedFor = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!done || alarmedFor.current === endsAt) return;
+    alarmedFor.current = endsAt;
+    alarm();
+    const id = window.setTimeout(onDismiss, 4000);
+    return () => window.clearTimeout(id);
+  }, [done, endsAt, onDismiss]);
+
+  const progress = Math.min(1, Math.max(0, 1 - remaining / Math.max(1, totalSec)));
+
+  return createPortal(
+    <div
+      className="animate-sheet-in fixed inset-x-0 bottom-0 z-20 px-3"
+      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
+      role="timer"
+      aria-live="off"
+    >
+      <div className="relative mx-auto max-w-md overflow-hidden rounded-2xl border border-line bg-surface-2 shadow-2xl shadow-black/40">
+        <div
+          className="absolute inset-y-0 left-0 bg-accent-soft"
+          style={{ width: `${progress * 100}%`, transition: 'width 250ms linear' }}
+        />
+        <div className="relative flex h-16 items-center gap-2 pr-2 pl-4">
+          <div className="flex-1">
+            <div className="text-xs text-muted">{done ? 'Rest done' : 'Rest'}</div>
+            <div className={`text-2xl font-semibold tabular-nums ${done ? 'text-accent' : ''}`}>
+              {done ? 'Go!' : formatClock(remaining)}
+            </div>
+          </div>
+          {!done && (
+            <>
+              <button type="button" onClick={() => onAdjust(-15)} className="h-12 w-14 rounded-xl text-sm font-medium text-muted active:bg-line">
+                −15
+              </button>
+              <button type="button" onClick={() => onAdjust(15)} className="h-12 w-14 rounded-xl text-sm font-medium text-muted active:bg-line">
+                +15
+              </button>
+            </>
+          )}
+          <button type="button" onClick={onDismiss} className="h-12 rounded-xl px-4 text-sm font-semibold active:bg-line">
+            {done ? 'OK' : 'Skip'}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

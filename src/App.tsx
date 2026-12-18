@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
-import { HashRouter, Route, Routes } from 'react-router';
+import { HashRouter, Outlet, Route, Routes } from 'react-router';
 import { BottomNav } from './components/BottomNav';
 import { useSettings } from './hooks/useAppData';
 import { TodayScreen } from './screens/TodayScreen';
+import { SessionScreen } from './screens/SessionScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ComingSoon } from './screens/ComingSoon';
 
@@ -17,23 +18,43 @@ function useTheme() {
   }, [theme]);
 }
 
+/** Main tabs: page content plus the bottom navigation. */
+function TabsLayout() {
+  return (
+    <>
+      <main className="mx-auto max-w-md px-5 pb-28" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 2rem)' }}>
+        <Outlet />
+      </main>
+      <BottomNav />
+    </>
+  );
+}
+
+/** Full-screen pages (no bottom navigation), e.g. a workout in progress. */
+function FullScreenLayout() {
+  return (
+    <main className="mx-auto max-w-md px-5">
+      <Outlet />
+    </main>
+  );
+}
+
 export function App() {
   useTheme();
   return (
     // Hash routing works on GitHub Pages without server rewrites.
     <HashRouter>
-      <main
-        className="mx-auto max-w-md px-5 pb-28"
-        style={{ paddingTop: 'calc(env(safe-area-inset-top) + 2rem)' }}
-      >
-        <Routes>
+      <Routes>
+        <Route element={<TabsLayout />}>
           <Route path="/" element={<TodayScreen />} />
           <Route path="/history" element={<ComingSoon title="History" phase={4} />} />
           <Route path="/progress" element={<ComingSoon title="Progress" phase={5} />} />
           <Route path="/settings" element={<SettingsScreen />} />
-        </Routes>
-      </main>
-      <BottomNav />
+        </Route>
+        <Route element={<FullScreenLayout />}>
+          <Route path="/session/:id" element={<SessionScreen />} />
+        </Route>
+      </Routes>
     </HashRouter>
   );
 }

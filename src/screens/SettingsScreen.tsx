@@ -93,6 +93,26 @@ export function SettingsScreen() {
             <PlusIcon />
           </button>
         </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={settings.restTimerAuto ?? true}
+          onClick={() => updateSettings({ restTimerAuto: !(settings.restTimerAuto ?? true) })}
+          className="mt-2 flex h-14 w-full items-center justify-between rounded-2xl bg-surface px-4 text-left"
+        >
+          <span>Start automatically after each set</span>
+          <span
+            className={`relative h-7 w-12 rounded-full transition-colors ${
+              (settings.restTimerAuto ?? true) ? 'bg-accent' : 'bg-line'
+            }`}
+          >
+            <span
+              className={`absolute top-1 left-1 h-5 w-5 rounded-full bg-white transition-transform ${
+                (settings.restTimerAuto ?? true) ? 'translate-x-5' : ''
+              }`}
+            />
+          </span>
+        </button>
       </Section>
 
       <Section title="Rotation">
