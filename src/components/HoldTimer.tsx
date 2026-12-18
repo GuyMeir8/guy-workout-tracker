@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { alarm, tick } from '../lib/feedback';
+import { alarm, go, tick, warning } from '../lib/feedback';
 import { useNow } from '../hooks/useNow';
 import type { SetValues } from '../domain/session';
 
@@ -11,45 +11,58 @@ interface HoldTimerProps {
 }
 
 type Phase = 'ready' | 'countdown' | 'running';
+type Cue = 'go' | 'ten' | 'end';
 const LEAD_IN_MS = 3000;
+const WARNING_AT = 10;
 
 /**
- * Hold timer: 3-second lead-in, then counts up. Shows time left until the
- * target, beeps and vibrates when it's reached, and keeps counting so
- * you can go past it. Stop logs the seconds held. For per-side exercises
- * it runs left, then right.
+ * Hold timer: 3-second lead-in, then counts down from the target to 0.
+ * Sounds: a long beep when the hold starts, two short beeps with 10 seconds
+ * left, and a rising alarm at 0. After 0 it keeps counting (+1, +2 ...) so
+ * you can hold longer. Stop logs the total seconds held. For per-side
+ * exercises it runs left, then right.
  */
 export function HoldTimer({ target, unilateral, onDone, onCancel }: HoldTimerProps) {
   const [phase, setPhase] = useState<Phase>('ready');
   const [startAt, setStartAt] = useState(0);
   const [leftResult, setLeftResult] = useState<number | null>(null);
   const now = useNow(100, phase !== 'ready');
-  const lastCue = useRef<number | null>(null);
+  const lastTick = useRef<number | null>(null);
+  const cues = useRef(new Set<Cue>());
 
   const side = unilateral ? (leftResult === null ? 'Left' : 'Right') : null;
   const msFromStart = now - startAt;
   const elapsed = phase === 'running' ? Math.max(0, msFromStart / 1000) : 0;
-  const countdown = Math.ceil(-msFromStart / 1000);
+  const remaining = target - elapsed;
+  const leadIn = Math.ceil(-msFromStart / 1000);
 
-  // Lead-in ticks, switch to running, target alarm.
+  // Sounds: lead-in ticks, start, 10 s left, end.
   useEffect(() => {
+    const once = (cue: Cue, play: () => void) => {
+      if (cues.current.has(cue)) return;
+      cues.current.add(cue);
+      play();
+    };
     if (phase === 'countdown') {
       if (msFromStart >= 0) {
         setPhase('running');
-        lastCue.current = null;
-      } else if (countdown !== lastCue.current) {
-        lastCue.current = countdown;
+        once('go', go);
+      } else if (leadIn <= LEAD_IN_MS / 1000 && leadIn !== lastTick.current) {
+        // (The guard skips one stale frame right after Start.)
+        lastTick.current = leadIn;
         tick();
       }
-    } else if (phase === 'running' && elapsed >= target && lastCue.current !== -1) {
-      lastCue.current = -1;
-      alarm();
+    } else if (phase === 'running') {
+      if (remaining <= 0) once('end', alarm);
+      // Only warn if the hold is longer than 10 s (otherwise it clashes with the start beep).
+      else if (target > WARNING_AT && remaining <= WARNING_AT) once('ten', warning);
     }
-  }, [phase, msFromStart, countdown, elapsed, target]);
+  }, [phase, msFromStart, leadIn, remaining, target]);
 
   const start = () => {
     setStartAt(Date.now() + LEAD_IN_MS);
-    lastCue.current = null;
+    lastTick.current = null;
+    cues.current = new Set();
     setPhase('countdown');
   };
 
@@ -65,22 +78,24 @@ export function HoldTimer({ target, unilateral, onDone, onCancel }: HoldTimerPro
     }
   };
 
-  const progress = Math.min(1, elapsed / Math.max(1, target));
-  const reached = phase === 'running' && elapsed >= target;
+  const over = phase === 'running' && remaining <= 0;
+  const warn = phase === 'running' && !over && remaining <= WARNING_AT;
+  // The ring empties as time runs down.
+  const fraction = phase === 'running' ? Math.max(0, remaining) / Math.max(1, target) : 1;
   const R = 88;
   const C = 2 * Math.PI * R;
 
   let big: string;
   let caption: string;
   if (phase === 'countdown') {
-    big = String(countdown);
+    big = String(Math.min(leadIn, LEAD_IN_MS / 1000));
     caption = 'Get ready';
   } else if (phase === 'running') {
-    big = String(Math.floor(elapsed));
-    caption = reached ? `Target reached · +${Math.floor(elapsed - target)} s` : `${Math.ceil(target - elapsed)} s to go`;
+    big = over ? `+${Math.floor(-remaining)}` : String(Math.ceil(remaining));
+    caption = over ? `Target reached · ${Math.floor(elapsed)} s held` : `of ${target} s`;
   } else {
     big = String(target);
-    caption = 'Target (seconds)';
+    caption = 'seconds';
   }
 
   return (
@@ -100,16 +115,22 @@ export function HoldTimer({ target, unilateral, onDone, onCancel }: HoldTimerPro
             cy="100"
             r={R}
             fill="none"
-            stroke="var(--accent)"
+            stroke={warn ? '#fbbf24' : 'var(--accent)'}
             strokeWidth="8"
             strokeLinecap="round"
             strokeDasharray={C}
-            strokeDashoffset={C * (1 - progress)}
-            style={{ transition: 'stroke-dashoffset 100ms linear' }}
+            strokeDashoffset={C * (1 - fraction)}
+            style={{ transition: 'stroke-dashoffset 100ms linear, stroke 200ms' }}
           />
         </svg>
-        <div className="text-center">
-          <div className={`text-6xl font-semibold tabular-nums ${reached ? 'text-accent' : ''}`}>{big}</div>
+        <div className="text-center" aria-live="off">
+          <div
+            className={`text-6xl font-semibold tabular-nums transition-colors ${
+              over ? 'text-accent' : warn ? 'text-amber-400' : ''
+            }`}
+          >
+            {big}
+          </div>
           <div className="mt-1 text-sm text-muted">{caption}</div>
         </div>
       </div>

@@ -41,6 +41,19 @@ export function tick(): void {
   vibrate(30);
 }
 
+/** One long beep: the hold starts now. */
+export function go(): void {
+  tone(880, 0, 0.35);
+  vibrate(250);
+}
+
+/** Two short beeps: 10 seconds left. */
+export function warning(): void {
+  tone(740, 0, 0.1);
+  tone(740, 0.16, 0.1);
+  vibrate([80, 60, 80]);
+}
+
 /** Two rising beeps: target reached / timer finished. */
 export function alarm(): void {
   tone(880, 0, 0.15);
