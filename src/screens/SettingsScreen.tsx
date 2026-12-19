@@ -7,6 +7,7 @@ import type { Theme, Weekday } from '../domain/types';
 import { MinusIcon, PlusIcon } from '../components/icons';
 import { SyncCard } from '../components/SyncCard';
 import { BackupCard } from '../components/BackupCard';
+import { ExportCard } from '../components/ExportCard';
 import { LinkRow, MoveButtons } from '../components/ui';
 import { createTemplate } from '../db/edit';
 import { cleanRotation, moveItem } from '../domain/editing';
@@ -181,6 +182,10 @@ export function SettingsScreen() {
 
       <Section title="Backup file">
         <BackupCard />
+      </Section>
+
+      <Section title="Spreadsheet export">
+        <ExportCard />
       </Section>
     </div>
   );

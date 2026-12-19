@@ -56,17 +56,22 @@ export async function exportBackup(): Promise<Backup> {
   return buildBackup(Object.fromEntries(entries) as Record<BackupTable, object[]>, SCHEMA_VERSION);
 }
 
-/** Saves the backup as a file (lands in Downloads on Android). */
-export function downloadBackup(backup: Backup) {
-  const blob = new Blob([JSON.stringify(backup, null, 1)], { type: 'application/json' });
+/** Saves text as a file (lands in Downloads on Android). */
+export function downloadFile(name: string, text: string, type: string) {
+  const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `workout-backup-${backup.exportedAt.slice(0, 10)}.json`;
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Saves the backup as a file. */
+export function downloadBackup(backup: Backup) {
+  downloadFile(`workout-backup-${backup.exportedAt.slice(0, 10)}.json`, JSON.stringify(backup, null, 1), 'application/json');
 }
 
 /**
