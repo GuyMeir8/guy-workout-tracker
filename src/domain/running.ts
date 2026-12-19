@@ -32,7 +32,7 @@ export interface DistancePoint {
 export function timesForDistance(runs: readonly Run[], km: number, tolerance = DISTANCE_TOLERANCE): DistancePoint[] {
   let best = Infinity;
   return runs
-    .filter((r) => Math.abs(r.km - km) <= km * tolerance + 1e-9)
+    .filter((r) => matches(r.km, km, tolerance))
     .map((run) => {
       const sec = Math.round((run.sec * km) / run.km);
       best = Math.min(best, sec);
@@ -67,3 +67,30 @@ export function formatTime(sec: number): string {
 }
 
 export const DEFAULT_RUN_DISTANCES = [5, 10];
+
+const matches = (runKm: number, km: number, tolerance = DISTANCE_TOLERANCE) => Math.abs(runKm - km) <= km * tolerance + 1e-9;
+
+/** A distance found from a run: nearest 0.5 km from 5 km up, nearest 0.1 km below. */
+export function roundDistance(km: number): number {
+  return km >= 5 ? Math.round(km * 2) / 2 : Math.max(0.1, Math.round(km * 10) / 10);
+}
+
+export interface DistanceOption {
+  km: number;
+  /** Runs that count for this distance. */
+  count: number;
+  /** Added by the user (kept even with no runs); otherwise found from a run. */
+  saved: boolean;
+}
+
+/**
+ * The distances to choose from: the user's own plus one for every distance
+ * actually run that none of them covers (a 6.1 km run adds "6 km"). Shortest first.
+ */
+export function distanceOptions(runs: readonly Run[], saved: readonly number[]): DistanceOption[] {
+  const kms = [...saved];
+  for (const r of runs) if (!kms.some((k) => matches(r.km, k))) kms.push(roundDistance(r.km));
+  return [...new Set(kms)]
+    .sort((a, b) => a - b)
+    .map((km) => ({ km, count: runs.filter((r) => matches(r.km, km)).length, saved: saved.includes(km) }));
+}

@@ -9,6 +9,7 @@ import { formatKm, formatPace } from '../domain/activities';
 import {
   DEFAULT_RUN_DISTANCES,
   DISTANCE_TOLERANCE,
+  distanceOptions,
   formatTime,
   longestSince,
   runsOf,
@@ -33,7 +34,11 @@ function Stat({ label, value }: { label: string; value: string | number }) {
 }
 
 function runningSettings(s: Settings | undefined) {
-  return { distances: s?.running?.distances ?? DEFAULT_RUN_DISTANCES, longestSince: s?.running?.longestSince ?? null };
+  return {
+    distances: s?.running?.distances ?? DEFAULT_RUN_DISTANCES,
+    longestSince: s?.running?.longestSince ?? null,
+    selected: s?.running?.selected,
+  };
 }
 
 /** Running progress: times for chosen distances, and the longest run since a chosen date. */
@@ -55,7 +60,12 @@ export function RunningScreen() {
   const month = runs.filter((r) => isSameMonth(parseISO(r.date), parseISO(today)));
   const sumKm = (rs: typeof runs) => formatKm(rs.reduce((s, r) => s + r.km, 0));
 
-  const km = distance !== null && cfg.distances.includes(distance) ? distance : cfg.distances[0];
+  const options = distanceOptions(runs, cfg.distances);
+  const has = (d: number | null | undefined): d is number => d != null && options.some((o) => o.km === d);
+  // The distance picked here, else the one picked last time, else the latest run's distance.
+  const latest = runs.at(-1);
+  const latestOption = latest ? options.find((o) => timesForDistance([latest], o.km).length) : undefined;
+  const km = has(distance) ? distance : has(cfg.selected) ? cfg.selected : (latestOption?.km ?? options[0]?.km);
   const times = km ? timesForDistance(runs, km) : [];
   const tSel = selTime !== null && selTime < times.length ? selTime : times.length - 1;
   const t = times[tSel];
@@ -95,19 +105,24 @@ export function RunningScreen() {
       )}
 
       {/* ---------------- Time for a distance ---------------- */}
-      <SectionTitle>Time for a distance</SectionTitle>
+      <SectionTitle>Progress per distance</SectionTitle>
       <div className="flex flex-wrap gap-2">
-        {cfg.distances.map((d) => (
+        {options.map((o) => (
           <button
-            key={d}
+            key={o.km}
             type="button"
+            aria-pressed={o.km === km}
             onClick={() => {
-              setDistance(d);
+              setDistance(o.km);
               setSelTime(null);
+              save({ selected: o.km });
             }}
-            className={`h-10 rounded-full px-4 text-sm font-medium ${d === km ? 'bg-accent-soft text-accent' : 'bg-surface text-muted'}`}
+            className={`flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium ${
+              o.km === km ? 'bg-accent-soft text-accent' : 'bg-surface text-muted'
+            }`}
           >
-            {formatKm(d)} km
+            {formatKm(o.km)} km
+            <span className={`text-xs tabular-nums ${o.km === km ? 'text-accent' : 'text-muted'} opacity-80`}>· {o.count}</span>
           </button>
         ))}
         <button
@@ -154,9 +169,38 @@ export function RunningScreen() {
                   </>
                 )}
               </p>
+              <ul className="mt-4 divide-y divide-line border-t border-line">
+                {[...times].reverse().map((p) => {
+                  const i = times.indexOf(p);
+                  const diff = i > 0 ? p.sec - times[i - 1].sec : null;
+                  return (
+                    <li key={p.run.id}>
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/activity/${p.run.id}`)}
+                        className="flex w-full items-center gap-3 py-2.5 text-left text-sm"
+                      >
+                        <span className="w-16 shrink-0 text-muted">{format(parseISO(p.run.date), 'MMM d')}</span>
+                        <span className="min-w-0 flex-1 font-medium tabular-nums">
+                          {formatTime(p.sec)}
+                          {p === fastest && <span className="ml-2 text-xs font-semibold text-accent">Best</span>}
+                        </span>
+                        {diff !== null && diff !== 0 && (
+                          <span className={`shrink-0 tabular-nums ${diff < 0 ? 'text-accent' : 'text-muted'}`}>
+                            {diff < 0 ? '−' : '+'}
+                            {formatTime(Math.abs(diff))}
+                          </span>
+                        )}
+                        <span className="w-20 shrink-0 text-right text-muted tabular-nums">{formatPace(p.run.sec / p.run.km)} /km</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
               <p className="mt-2 text-xs text-muted">
-                Lower is better. Runs of {formatKm(km * (1 - DISTANCE_TOLERANCE))}–{formatKm(km * (1 + DISTANCE_TOLERANCE))} km
-                count; each time is adjusted to exactly {formatKm(km)} km from that run's pace.
+                Lower is better; − means faster than the run before. Runs of{' '}
+                {formatKm(km * (1 - DISTANCE_TOLERANCE))}–{formatKm(km * (1 + DISTANCE_TOLERANCE))} km count, each adjusted to
+                exactly {formatKm(km)} km from that run's pace.
               </p>
             </>
           )}
@@ -270,7 +314,10 @@ function DistancesSheet({
   };
 
   return (
-    <Sheet open={open} title="Distances to compare" onClose={onClose}>
+    <Sheet open={open} title="Your distances" onClose={onClose}>
+      <p className="mb-3 text-sm text-muted">
+        Every distance you run gets its own button automatically. Add one here to follow it before you've run it, e.g. 21.1.
+      </p>
       <ul className="space-y-2">
         {distances.map((d) => (
           <li key={d} className="flex h-12 items-center justify-between rounded-xl bg-surface-2 pr-1 pl-4">
@@ -278,7 +325,6 @@ function DistancesSheet({
             <button
               type="button"
               aria-label={`Remove ${formatKm(d)} km`}
-              disabled={distances.length === 1}
               onClick={() => onChange(distances.filter((x) => x !== d))}
               className="grid h-10 w-10 place-items-center rounded-lg text-xl text-muted active:bg-line disabled:opacity-30"
             >

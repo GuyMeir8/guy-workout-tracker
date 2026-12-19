@@ -174,7 +174,7 @@ export interface Settings {
   restTimerAuto?: boolean;
   theme: Theme;
   /** Running progress: distances to compare times on, and the start of the longest-run period. */
-  running?: { distances: number[]; longestSince: DateKey | null };
+  running?: { distances: number[]; longestSince: DateKey | null; /** Distance last looked at. */ selected?: number };
   /** Cards on the Today screen, in order: 'strength' or an activity type id. Default: strength + yoga. */
   todayCards?: string[];
   /** The user's own activity types, e.g. Bouldering. Kept after their card is removed, for history. */
