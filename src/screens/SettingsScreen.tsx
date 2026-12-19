@@ -174,6 +174,12 @@ export function SettingsScreen() {
         </p>
       </Section>
 
+      <Section title="Today screen">
+        <LinkRow onClick={() => navigate('/today-cards')}>
+          <span className="font-medium">Today cards</span>
+        </LinkRow>
+      </Section>
+
       <Section title="Exercises">
         <LinkRow onClick={() => navigate('/exercises')} detail={exerciseCount}>
           <span className="font-medium">Exercise library</span>

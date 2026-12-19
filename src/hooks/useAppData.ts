@@ -3,6 +3,7 @@ import { db } from '../db/db';
 import type { Exercise, Settings } from '../domain/types';
 import { nextInRotation, rotationHistory, sessionCountsAsDone } from '../domain/rotation';
 import { todayKey } from '../domain/dates';
+import { registerCustomActivityTypes } from '../domain/activities';
 
 /** Live settings; `undefined` while loading. */
 export function useSettings(): Settings | undefined {
@@ -27,6 +28,7 @@ export function useTodayData() {
       db.sessions.toArray(),
     ]);
     if (!settings) return null;
+    registerCustomActivityTypes(settings.customActivities);
 
     const live = sessions.filter((s) => !s.deletedAt);
     const activeTemplates = templates.filter((t) => !t.deletedAt);

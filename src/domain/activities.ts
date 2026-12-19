@@ -1,4 +1,4 @@
-import type { Activity } from './types';
+import type { Activity, CustomActivityType } from './types';
 
 /**
  * Activity types live in code: to add one (e.g. cycling), add an entry here.
@@ -16,25 +16,41 @@ export interface ActivityField {
 export interface ActivityType {
   id: string;
   name: string;
+  /** Icon key, see ACTIVITY_ICONS in components/activityIcons. */
+  icon: string;
   fields: ActivityField[];
   /** Short details for lists, e.g. "5.2 km · 6:10 /km". */
   details: (a: Pick<Activity, 'durationSec' | 'data'>) => string[];
 }
 
+const DISTANCE: ActivityField = { key: 'distanceKm', label: 'Distance', kind: 'number', unit: 'km' };
+
+function distanceDetails(a: Pick<Activity, 'durationSec' | 'data'>): string[] {
+  const km = num(a.data.distanceKm);
+  const pace = paceSecPerKm(a.durationSec, km);
+  return [km ? `${formatKm(km)} km` : null, pace ? `${formatPace(pace)} /km` : null].filter(Boolean) as string[];
+}
+
+/** Built-in types. The user's own types (e.g. Bouldering) live in settings, see registerCustomActivityTypes. */
 export const ACTIVITY_TYPES: ActivityType[] = [
   {
     id: 'run',
     name: 'Running',
-    fields: [{ key: 'distanceKm', label: 'Distance', kind: 'number', unit: 'km' }],
-    details: (a) => {
-      const km = num(a.data.distanceKm);
-      const pace = paceSecPerKm(a.durationSec, km);
-      return [km ? `${formatKm(km)} km` : null, pace ? `${formatPace(pace)} /km` : null].filter(Boolean) as string[];
-    },
+    icon: 'run',
+    fields: [DISTANCE],
+    details: distanceDetails,
+  },
+  {
+    id: 'walk',
+    name: 'Walking',
+    icon: 'walk',
+    fields: [DISTANCE],
+    details: distanceDetails,
   },
   {
     id: 'yoga',
     name: 'Yoga',
+    icon: 'yoga',
     fields: [
       {
         key: 'style',
@@ -47,8 +63,45 @@ export const ACTIVITY_TYPES: ActivityType[] = [
   },
 ];
 
+let custom: ActivityType[] = [];
+
+export function customToType(c: CustomActivityType): ActivityType {
+  return {
+    id: c.id,
+    name: c.name,
+    icon: c.icon,
+    fields: c.distance ? [DISTANCE] : [],
+    details: c.distance ? distanceDetails : () => [],
+  };
+}
+
+/** Makes the user's own activity types known to every screen (called when settings load). */
+export function registerCustomActivityTypes(list: readonly CustomActivityType[] | undefined) {
+  custom = (list ?? []).filter((c) => !ACTIVITY_TYPES.some((t) => t.id === c.id)).map(customToType);
+}
+
+/** Built-in types followed by the user's own. */
+export function allActivityTypes(): ActivityType[] {
+  return [...ACTIVITY_TYPES, ...custom];
+}
+
 export function activityType(id: string): ActivityType {
-  return ACTIVITY_TYPES.find((t) => t.id === id) ?? { id, name: id, fields: [], details: () => [] };
+  return allActivityTypes().find((t) => t.id === id) ?? { id, name: 'Activity', icon: 'activity', fields: [], details: () => [] };
+}
+
+// ---------------------------------------------------------------------------
+// Today screen cards
+// ---------------------------------------------------------------------------
+
+/** The strength-workout card; every other card id is an activity type id. */
+export const STRENGTH_CARD = 'strength';
+export const DEFAULT_TODAY_CARDS = [STRENGTH_CARD, 'yoga'];
+
+/** The cards to show, dropping ids that no longer exist. */
+export function todayCards(ids: readonly string[] | undefined): string[] {
+  const known = new Set([STRENGTH_CARD, ...allActivityTypes().map((t) => t.id)]);
+  const out = (ids ?? DEFAULT_TODAY_CARDS).filter((id, i, all) => known.has(id) && all.indexOf(id) === i);
+  return out;
 }
 
 function num(v: unknown): number | null {

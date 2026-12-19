@@ -139,6 +139,16 @@ export interface Activity extends Entity {
   notes?: string;
 }
 
+/** An activity type the user made, e.g. "Bouldering". */
+export interface CustomActivityType {
+  id: ID;
+  name: string;
+  /** Icon key, see components/activityIcons. */
+  icon: string;
+  /** Log a distance (km) and show the pace. */
+  distance: boolean;
+}
+
 export interface WeightEntry extends Entity {
   /** One entry per day; a second entry on the same day replaces the first. */
   date: DateKey;
@@ -165,5 +175,9 @@ export interface Settings {
   theme: Theme;
   /** Running progress: distances to compare times on, and the start of the longest-run period. */
   running?: { distances: number[]; longestSince: DateKey | null };
+  /** Cards on the Today screen, in order: 'strength' or an activity type id. Default: strength + yoga. */
+  todayCards?: string[];
+  /** The user's own activity types, e.g. Bouldering. Kept after their card is removed, for history. */
+  customActivities?: CustomActivityType[];
   updatedAt: Timestamp;
 }

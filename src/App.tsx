@@ -2,6 +2,10 @@ import { useEffect } from 'react';
 import { Outlet, Route, RouterProvider, createHashRouter, createRoutesFromElements } from 'react-router';
 import { BottomNav } from './components/BottomNav';
 import { useSettings } from './hooks/useAppData';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from './db/db';
+import { registerCustomActivityTypes } from './domain/activities';
+import { TodayCardsScreen } from './screens/TodayCardsScreen';
 import { TodayScreen } from './screens/TodayScreen';
 import { SessionScreen } from './screens/SessionScreen';
 import { ReviewScreen } from './screens/ReviewScreen';
@@ -69,6 +73,7 @@ const router = createHashRouter(
         <Route path="/activity/:id" element={<ActivityScreen />} />
         <Route path="/weight" element={<WeightScreen />} />
         <Route path="/own-firebase" element={<OwnFirebaseScreen />} />
+        <Route path="/today-cards" element={<TodayCardsScreen />} />
       </Route>
     </>,
   ),
@@ -76,5 +81,9 @@ const router = createHashRouter(
 
 export function App() {
   useTheme();
+  // The user's own activity types (e.g. Bouldering) must be known before any screen shows an activity.
+  const custom = useLiveQuery(async () => (await db.settings.get('settings'))?.customActivities ?? null);
+  if (custom === undefined) return null;
+  registerCustomActivityTypes(custom ?? []);
   return <RouterProvider router={router} />;
 }

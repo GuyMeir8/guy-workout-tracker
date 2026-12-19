@@ -4,10 +4,11 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { deleteActivity, saveActivity } from '../db/log';
 import { todayKey } from '../domain/dates';
-import { ACTIVITY_TYPES, activityType, formatPace, paceSecPerKm } from '../domain/activities';
+import { activityType, allActivityTypes, formatPace, paceSecPerKm } from '../domain/activities';
 import type { Activity } from '../domain/types';
 import { Sheet } from '../components/Sheet';
-import { PageHeader, Segmented, useGoBack } from '../components/ui';
+import { PageHeader, useGoBack } from '../components/ui';
+import { ActivityIcon } from '../components/activityIcons';
 
 interface Draft {
   typeId: string;
@@ -112,15 +113,27 @@ export function ActivityScreen() {
 
   return (
     <div className="pb-32">
-      <PageHeader title={isNew ? 'Log activity' : type.name} fallback="/history" />
+      <PageHeader title={isNew ? `Log ${type.name.toLowerCase()}` : type.name} fallback="/history" />
 
       {isNew && (
-        <div className="mt-5">
-          <Segmented
-            value={draft.typeId}
-            options={ACTIVITY_TYPES.map((t) => ({ value: t.id, label: t.name }))}
-            onChange={(typeId) => set({ typeId })}
-          />
+        <div className="mt-5 flex flex-wrap gap-2">
+          {allActivityTypes().map((t) => {
+            const on = draft.typeId === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => set({ typeId: t.id })}
+                className={`flex h-10 items-center gap-1.5 rounded-full border px-3 text-sm font-medium ${
+                  on ? 'border-activity bg-surface-2 text-fg' : 'border-edge text-muted'
+                }`}
+              >
+                <ActivityIcon icon={t.icon} size={16} className={on ? 'text-activity' : ''} />
+                {t.name}
+              </button>
+            );
+          })}
         </div>
       )}
 

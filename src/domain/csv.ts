@@ -1,4 +1,4 @@
-import { ACTIVITY_TYPES, activityType, formatPace, paceSecPerKm } from './activities';
+import { activityType, allActivityTypes, formatPace, paceSecPerKm } from './activities';
 import { countedSessions } from './progress';
 import { isSetLogged, targetForSet } from './session';
 import type { Activity, Exercise, Session, WeightEntry, WorkoutTemplate } from './types';
@@ -77,7 +77,7 @@ export function workoutsCsv(
 }
 
 export function activitiesCsv(activities: readonly Activity[]): string {
-  const fields = ACTIVITY_TYPES.flatMap((t) => t.fields).filter(
+  const fields = allActivityTypes().flatMap((t) => t.fields).filter(
     (f, i, all) => all.findIndex((g) => g.key === f.key) === i,
   );
   const rows: Cell[][] = [
