@@ -55,15 +55,19 @@ export function ActivityScreen() {
     async () => (isNew ? null : ((await db.activities.get(id ?? "")) ?? null)),
     [id],
   );
-  // New logs start with the distance of your last activity of the same type.
-  const lastKm = useLiveQuery(async () => {
+  // New logs start with the distance and text fields (like yoga style) of
+  // your last activity of the same type.
+  const lastFields = useLiveQuery(async () => {
     if (!isNew) return {};
-    const out: Record<string, string> = {};
-    const all = (await db.activities.toArray()).filter(
-      (a) => !a.deletedAt && typeof a.data.distanceKm === "number",
-    );
+    const out: Record<string, Record<string, string>> = {};
+    const all = (await db.activities.toArray()).filter((a) => !a.deletedAt);
     all.sort((a, b) => (a.date + a.createdAt < b.date + b.createdAt ? -1 : 1));
-    for (const a of all) out[a.typeId] = String(a.data.distanceKm);
+    for (const a of all) {
+      for (const [k, v] of Object.entries(a.data)) {
+        if (typeof v === "string" ? !v.trim() : k !== "distanceKm") continue;
+        (out[a.typeId] ??= {})[k] = String(v);
+      }
+    }
     return out;
   }, [isNew]);
   const [showNotes, setShowNotes] = useState(false);
@@ -75,7 +79,7 @@ export function ActivityScreen() {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
-    if (draft || existing === undefined || lastKm === undefined) return;
+    if (draft || existing === undefined || lastFields === undefined) return;
     const typeId = activityType(params.get("type") ?? "run").id;
     const start =
       existing ??
@@ -83,15 +87,13 @@ export function ActivityScreen() {
         typeId,
         date: params.get("date") ?? todayKey(),
         durationSec: 0,
-        data: (lastKm[typeId]
-          ? { distanceKm: lastKm[typeId] }
-          : {}) as Activity["data"],
+        data: (lastFields[typeId] ?? {}) as Activity["data"],
         notes: "",
       } as const);
     const d = toDraft(start);
     saved.current = d;
     setDraft(d);
-  }, [existing, draft, params, lastKm]);
+  }, [existing, draft, params, lastFields]);
 
   const dirty =
     !!draft && JSON.stringify(draft) !== JSON.stringify(saved.current);
@@ -236,9 +238,10 @@ export function ActivityScreen() {
                   set({
                     typeId: t.id,
                     fields: {
-                      ...draft.fields,
-                      distanceKm:
-                        draft.fields.distanceKm || lastKm?.[t.id] || "",
+                      ...lastFields?.[t.id],
+                      ...Object.fromEntries(
+                        Object.entries(draft.fields).filter(([, v]) => v),
+                      ),
                     },
                   })
                 }
