@@ -21,7 +21,7 @@ import {
 import { db } from '../db/db';
 import { ensureSeeded } from '../db/seed';
 import { SYNCED_TABLES, onLocalChange, stripSyncMeta, type SyncedTable } from '../db/syncTracking';
-import { firebaseConfig } from './firebaseConfig';
+import { activeConfig, setOwnConfig, type FirebaseWebConfig } from './backend';
 import { firstSyncAction } from './merge';
 import {
   applyRemote,
@@ -57,6 +57,9 @@ const BATCH_LIMIT = 400;
 let auth: Auth;
 let fs: Firestore;
 let started = false;
+let usingOwn = false;
+/** Shown after an automatic sign-out (e.g. an account that isn't invited). */
+let signOutReason: string | null = null;
 let currentUid: string | null = null;
 let unsubscribers: Unsubscribe[] = [];
 let pushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -67,6 +70,9 @@ let ready = false; // first download done; uploads wait for it
 function toSyncUser(u: User) {
   return { name: u.displayName, email: u.email, photoURL: u.photoURL };
 }
+
+const NOT_INVITED =
+  "This Google account isn't invited to the default backup. To back up your own data, use your own Firebase (below).";
 
 function describeError(err: unknown): string {
   const code = (err as { code?: string })?.code ?? '';
@@ -81,7 +87,10 @@ function describeError(err: unknown): string {
 export function startSync() {
   if (started) return;
   started = true;
-  const app = initializeApp(firebaseConfig);
+  const { config, own } = activeConfig();
+  usingOwn = own;
+  setSyncState({ backend: { own, projectId: config.projectId } });
+  const app = initializeApp(config);
   auth = getAuth(app);
   fs = initializeFirestore(app, { ignoreUndefinedProperties: true });
 
@@ -96,7 +105,8 @@ export function startSync() {
     else {
       stopListening();
       currentUid = null;
-      setSyncState({ phase: 'signed_out', user: null, error: null });
+      setSyncState({ phase: 'signed_out', user: null, error: signOutReason });
+      signOutReason = null;
     }
   });
 }
@@ -120,6 +130,22 @@ export async function signIn(): Promise<void> {
  * nothing is lost. Then removes the account's data from this device and
  * puts the starter routine back.
  */
+/**
+ * Switches this device to another Firebase project (own config, or null for
+ * the default). Data on the device is kept and uploads to the new project
+ * after signing in there. Reloads the app.
+ */
+export async function switchBackend(config: FirebaseWebConfig | null): Promise<void> {
+  if (started && auth.currentUser) {
+    await flushUploads(8_000);
+    stopListening();
+    await fbSignOut(auth);
+  }
+  localStorage.removeItem(UID_KEY);
+  setOwnConfig(config);
+  location.reload();
+}
+
 export async function signOut(): Promise<void> {
   await flushUploads(10_000);
   if ((await collectDirty(db)).length > 0) {
@@ -180,6 +206,14 @@ async function begin(user: User) {
       },
       (err) => {
         console.error('Sync listener error', err);
+        if ((err as { code?: string }).code === 'permission-denied' && !usingOwn && currentUid === user.uid) {
+          // Not one of the invited accounts: sign out again, keeping this
+          // device's data, and point to the own-Firebase option.
+          signOutReason = NOT_INVITED;
+          stopListening();
+          void fbSignOut(auth);
+          return;
+        }
         setSyncState({ phase: 'error', error: describeError(err) });
       },
     );

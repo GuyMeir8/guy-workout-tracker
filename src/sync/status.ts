@@ -24,9 +24,11 @@ export interface SyncState {
   user: SyncUser | null;
   lastSyncedAt: number | null;
   error: string | null;
+  /** Which Firebase project this device uses (known once the engine starts). */
+  backend: { own: boolean; projectId: string } | null;
 }
 
-let state: SyncState = { phase: 'loading', user: null, lastSyncedAt: null, error: null };
+let state: SyncState = { phase: 'loading', user: null, lastSyncedAt: null, error: null, backend: null };
 const listeners = new Set<() => void>();
 
 export function getSyncState(): SyncState {

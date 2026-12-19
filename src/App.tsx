@@ -10,6 +10,7 @@ import { ComingSoon } from './screens/ComingSoon';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { ExerciseScreen, ExercisesScreen } from './screens/ExercisesScreen';
 import { WorkoutEditScreen } from './screens/WorkoutEditScreen';
+import { OwnFirebaseScreen } from './screens/OwnFirebaseScreen';
 
 /** Applies the chosen theme to <html> and the browser's theme colour. */
 function useTheme() {
@@ -60,6 +61,7 @@ const router = createHashRouter(
         <Route path="/exercises" element={<ExercisesScreen />} />
         <Route path="/exercises/:id" element={<ExerciseScreen />} />
         <Route path="/workouts/:id" element={<WorkoutEditScreen />} />
+        <Route path="/own-firebase" element={<OwnFirebaseScreen />} />
       </Route>
     </>,
   ),

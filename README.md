@@ -53,3 +53,12 @@ Settings → **Sign in with Google** backs everything up to Firebase (project
 - First sign-in on a device that only has the starter routine loads the
   account's data instead. Signing out uploads pending changes, then removes the
   account's data from the device.
+
+### Sharing with friends (own Firebase)
+
+The default backup (project `workout-tracker-b837c`) is meant for invited
+accounts only; its Firestore rules list the allowed email addresses (kept
+in the Firebase console, not in this repo). Anyone else can use the app
+offline, or back up to their own free Firebase project: Settings → Backup &
+sync → **Use your own Firebase** shows a step-by-step guide and takes the
+pasted `firebaseConfig`, stored on that device only.

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { loadSyncEngine, setSyncState, useSyncState, type SyncState } from '../sync/status';
 import { useNow } from '../hooks/useNow';
@@ -40,6 +41,23 @@ const DOT = { ok: 'bg-accent', busy: 'bg-muted animate-pulse', warn: 'bg-amber-4
 /** Settings card: Google sign-in and backup status. */
 export function SyncCard() {
   const s = useSyncState();
+  const navigate = useNavigate();
+  const backendLine = s.backend && (
+    <div className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-3 text-xs text-muted">
+      <span className="min-w-0">
+        {s.backend.own ? (
+          <>
+            Your own Firebase: <span className="break-all text-fg">{s.backend.projectId}</span>
+          </>
+        ) : (
+          'Default backup (invited accounts only)'
+        )}
+      </span>
+      <button type="button" onClick={() => navigate('/own-firebase')} className="h-9 shrink-0 font-medium text-accent">
+        {s.backend.own ? 'Change' : 'Use your own Firebase'}
+      </button>
+    </div>
+  );
   const now = useNow(30_000, s.phase === 'synced');
   const [busy, setBusy] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
@@ -91,6 +109,7 @@ export function SyncCard() {
           {busy ? 'Signing in…' : 'Sign in with Google'}
         </button>
         {s.error && <p className="mt-3 text-sm text-red-400">{s.error}</p>}
+        {backendLine}
       </div>
     );
   }
@@ -127,6 +146,7 @@ export function SyncCard() {
       >
         Sign out
       </button>
+      {backendLine}
 
       <Sheet open={confirmOut} title="Sign out?" onClose={() => !busy && setConfirmOut(false)}>
         <p className="text-sm text-muted">
