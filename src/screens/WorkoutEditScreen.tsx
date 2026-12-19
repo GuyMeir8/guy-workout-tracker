@@ -30,6 +30,7 @@ import {
 import { ExercisePicker } from "../components/ExercisePicker";
 import { Sheet } from "../components/Sheet";
 import { TargetEditor } from "../components/TargetEditor";
+import { NumberInput } from "../components/NumberInput";
 import {
   MoveButtons,
   PageHeader,
@@ -78,6 +79,8 @@ function WarmupAmountInput({
     (o) => o.unit === amount.unit && o.perSide === amount.perSide,
   )!.key;
 
+  const latestText = useRef(text);
+  latestText.current = text;
   const commitValue = (raw: string) => {
     const n = parseInt(raw, 10);
     const next = formatWarmupAmount({
@@ -89,19 +92,14 @@ function WarmupAmountInput({
 
   return (
     <div className="flex gap-1.5">
-      <input
-        autoComplete="off"
-        aria-label={`${item.label} amount`}
-        inputMode="numeric"
-        pattern="[0-9]*"
+      <NumberInput
+        label={`${item.label} amount`}
         placeholder="–"
+        maxDigits={4}
         value={text}
-        onChange={(e) => setText(e.target.value.replace(/\D/g, "").slice(0, 4))}
-        onBlur={() => commitValue(text)}
-        onKeyDown={(e) =>
-          e.key === "Enter" && (e.target as HTMLInputElement).blur()
-        }
-        className="h-11 w-16 shrink-0 rounded-xl border border-edge bg-surface-2 text-center text-base tabular-nums focus:border-accent focus:outline-none"
+        onChange={setText}
+        onCommit={() => commitValue(latestText.current)}
+        className="h-11 w-16 shrink-0 justify-center rounded-xl border border-edge bg-surface-2 text-base"
       />
       <select
         aria-label={`${item.label} unit`}

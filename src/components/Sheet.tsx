@@ -21,7 +21,13 @@ export function Sheet({ open, title, onClose, children }: SheetProps) {
 
   // Portal to <body> so an animated (transformed) parent can't trap the fixed overlay.
   return createPortal(
-    <div className="fixed inset-0 z-30 flex items-end justify-center" role="dialog" aria-modal="true" aria-label={title}>
+    <div
+      className="fixed inset-0 z-30 flex items-end justify-center"
+      style={{ paddingBottom: 'var(--pad-h, 0px)' }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
       <button
         type="button"
         aria-label="Close"

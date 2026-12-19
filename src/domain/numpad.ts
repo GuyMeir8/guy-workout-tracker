@@ -1,0 +1,38 @@
+/** Keys of the in-app number pad. */
+export type PadKey = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '.' | 'back';
+
+export interface PadOptions {
+  /** Allow one decimal point. */
+  decimal?: boolean;
+  /** Most digits before the point. */
+  maxDigits?: number;
+  /** Most digits after the point. */
+  maxDecimals?: number;
+}
+
+/**
+ * The text after pressing `key`. When `fresh` (the box was just opened), the
+ * first digit replaces the old value and backspace clears it, like typing
+ * over selected text.
+ */
+export function applyPadKey(value: string, key: PadKey, fresh: boolean, opts: PadOptions = {}): string {
+  const { decimal = false, maxDigits = 4, maxDecimals = 2 } = opts;
+  if (key === 'back') return fresh ? '' : value.slice(0, -1);
+  const base = fresh ? '' : value;
+  if (key === '.') {
+    if (!decimal || base.includes('.')) return value;
+    return (base || '0') + '.';
+  }
+  const [int, frac] = base.split('.');
+  if (frac !== undefined) return frac.length >= maxDecimals ? value : base + key;
+  if (int === '0') return key; // no leading zeros
+  return int.length >= maxDigits ? value : base + key;
+}
+
+/** Maps a physical keyboard key to a pad key (or null). */
+export function padKeyFromKeyboard(key: string): PadKey | null {
+  if (/^[0-9]$/.test(key)) return key as PadKey;
+  if (key === '.' || key === ',') return '.';
+  if (key === 'Backspace') return 'back';
+  return null;
+}

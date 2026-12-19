@@ -14,6 +14,7 @@ import type { Activity } from "../domain/types";
 import { Sheet } from "../components/Sheet";
 import { PageHeader, useGoBack } from "../components/ui";
 import { ActivityIcon } from "../components/activityIcons";
+import { NumberInput } from "../components/NumberInput";
 
 interface Draft {
   typeId: string;
@@ -172,14 +173,26 @@ export function ActivityScreen() {
     <div key={f.key}>
       <span className="mb-1.5 block text-sm text-muted">{f.label}</span>
       <label className="flex items-center gap-2">
-        <input
-          autoComplete="off"
-          aria-label={f.label}
-          inputMode={f.kind === "number" ? "decimal" : "text"}
-          value={draft.fields[f.key] ?? ""}
-          onChange={(e) => setField(f.key, e.target.value)}
-          className={inputClass}
-        />
+        {f.kind === "number" ? (
+          <NumberInput
+            label={f.label}
+            decimal
+            maxDigits={3}
+            value={draft.fields[f.key] ?? ""}
+            onChange={(v) => setField(f.key, v)}
+            next="activity-min"
+            placeholder=""
+            className={inputClass}
+          />
+        ) : (
+          <input
+            autoComplete="off"
+            aria-label={f.label}
+            value={draft.fields[f.key] ?? ""}
+            onChange={(e) => setField(f.key, e.target.value)}
+            className={inputClass}
+          />
+        )}
         {f.unit && <span className="text-sm text-muted">{f.unit}</span>}
       </label>
       {f.suggestions && (
@@ -254,35 +267,26 @@ export function ActivityScreen() {
           <span className="mb-1.5 block text-sm text-muted">Duration</span>
           <div className="flex gap-2">
             <label className="flex flex-1 items-center gap-2">
-              <input
-                autoComplete="off"
-                aria-label="Minutes"
-                inputMode="numeric"
-                enterKeyHint={showSec ? "next" : "done"}
+              <NumberInput
+                label="Minutes"
+                inputId="activity-min"
+                next={showSec ? "activity-sec" : undefined}
                 autoFocus={isNew}
+                maxDigits={3}
                 value={draft.min}
-                placeholder="0"
-                onChange={(e) =>
-                  set({ min: e.target.value.replace(/\D/g, "") })
-                }
-                onKeyDown={(e) => e.key === "Enter" && !showSec && void save()}
+                onChange={(v) => set({ min: v })}
                 className={inputClass}
               />
               <span className="text-sm text-muted">min</span>
             </label>
             {showSec && (
               <label className="flex flex-1 items-center gap-2">
-                <input
-                  autoComplete="off"
-                  aria-label="Seconds"
-                  inputMode="numeric"
-                  enterKeyHint="done"
+                <NumberInput
+                  label="Seconds"
+                  inputId="activity-sec"
+                  maxDigits={2}
                   value={draft.sec}
-                  placeholder="0"
-                  onChange={(e) =>
-                    set({ sec: e.target.value.replace(/\D/g, "").slice(0, 2) })
-                  }
-                  onKeyDown={(e) => e.key === "Enter" && void save()}
+                  onChange={(v) => set({ sec: v })}
                   className={inputClass}
                 />
                 <span className="text-sm text-muted">sec</span>

@@ -20,6 +20,7 @@ import { ExerciseLineChart } from "../components/charts";
 import { Sheet } from "../components/Sheet";
 import { PageHeader, SectionTitle } from "../components/ui";
 import { ChevronIcon } from "../components/icons";
+import { NumberInput } from "../components/NumberInput";
 
 const fmtDate = (d: string) => format(parseISO(d), "EEE, MMM d");
 const fmtLongDate = (d: string) => format(parseISO(d), "MMM d, yyyy");
@@ -411,15 +412,15 @@ function DistancesSheet({
         ))}
       </ul>
       <div className="mt-3 flex gap-2">
-        <input
-          autoComplete="off"
-          aria-label="New distance in km"
-          inputMode="decimal"
+        <NumberInput
+          label="New distance in km"
+          decimal
+          maxDigits={3}
           placeholder="e.g. 21.1"
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && add()}
-          className="h-12 min-w-0 flex-1 rounded-xl border border-edge bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none"
+          onChange={setText}
+          onDone={add}
+          className="h-12 min-w-0 flex-1 rounded-xl border border-edge bg-surface-2 px-3 text-base"
         />
         <button
           type="button"

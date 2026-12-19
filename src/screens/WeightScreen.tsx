@@ -18,6 +18,7 @@ import { Sheet } from "../components/Sheet";
 import { PageHeader, SectionTitle, Segmented } from "../components/ui";
 import { WeightChart } from "../components/charts";
 import { MinusIcon, PlusIcon } from "../components/icons";
+import { NumberInput } from "../components/NumberInput";
 
 /** Log or edit one day's weight. A date that already has an entry is replaced. */
 export function WeightSheet({
@@ -90,15 +91,16 @@ export function WeightSheet({
         >
           <MinusIcon />
         </button>
-        <label className="flex h-14 min-w-0 flex-1 items-center justify-center gap-1 rounded-2xl border border-edge bg-surface-2 px-3 focus-within:border-accent">
-          <input
-            autoComplete="off"
-            aria-label="Weight in kg"
-            inputMode="decimal"
+        <label className="flex h-14 min-w-0 flex-1 items-center justify-center gap-1 rounded-2xl border border-edge bg-surface-2 px-3">
+          <NumberInput
+            label="Weight in kg"
+            decimal
+            maxDigits={3}
+            maxDecimals={1}
             value={text}
-            onChange={(e) => setText(e.target.value)}
-            onFocus={(e) => e.target.select()}
-            className="w-24 bg-transparent text-center text-3xl font-semibold tabular-nums focus:outline-none"
+            onChange={setText}
+            placeholder=""
+            className="justify-center bg-transparent text-3xl font-semibold"
           />
           <span className="text-muted">kg</span>
         </label>
