@@ -223,9 +223,19 @@ export function ExerciseLineChart({
   unit,
   onSelect,
   selected,
+  valueLabel = 'Done',
+  refLabel = 'Target',
+  format: fmt = String,
+  ariaLabel,
 }: {
   points: LinePoint[];
   unit: string;
+  /** Legend names for the solid line and the dashed reference line. */
+  valueLabel?: string;
+  refLabel?: string;
+  /** Axis label format, e.g. minutes:seconds. */
+  format?: (v: number) => string;
+  ariaLabel?: string;
   selected: number;
   onSelect: (i: number) => void;
 }) {
@@ -233,7 +243,7 @@ export function ExerciseLineChart({
   const H = 190;
   const top = 12;
   const bottom = 22;
-  const left = 30;
+  const left = fmt === String ? 30 : 46;
   const right = 10;
   const all = points.flatMap((p) => [p.value, p.target]);
   let lo = Math.min(...all);
@@ -245,7 +255,7 @@ export function ExerciseLineChart({
   const plotH = H - top - bottom;
   const x = (i: number) => left + (points.length === 1 ? plotW / 2 : (i / (points.length - 1)) * plotW);
   const y = (v: number) => top + plotH - ((v - lo) / (hi - lo)) * plotH;
-  const ticks = [lo, Math.round((lo + hi) / 2), hi];
+  const ticks = [lo, Math.round(((lo + hi) / 2) * 10) / 10, hi];
   const line = (key: 'value' | 'target') => points.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p[key])}`).join('');
 
   const pick = (clientX: number, el: SVGSVGElement) => {
@@ -260,13 +270,13 @@ export function ExerciseLineChart({
     <div ref={ref}>
       <div className="mb-2 flex gap-4 text-xs text-muted">
         <span className="flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded bg-accent" /> Done
+          <span className="h-0.5 w-4 rounded bg-accent" /> {valueLabel}
         </span>
         <span className="flex items-center gap-1.5">
           <svg width="16" height="2" aria-hidden>
             <line x1="0" x2="16" y1="1" y2="1" stroke="var(--muted)" strokeWidth="2" strokeDasharray="3 3" />
           </svg>
-          Target
+          {refLabel}
         </span>
       </div>
       {width > 0 && (
@@ -274,7 +284,7 @@ export function ExerciseLineChart({
           width={width}
           height={H}
           role="img"
-          aria-label={`Total ${unit} per workout`}
+          aria-label={ariaLabel ?? `Total ${unit} per workout`}
           className="block touch-pan-y"
           onPointerDown={(e) => pick(e.clientX, e.currentTarget)}
           onPointerMove={(e) => e.buttons && pick(e.clientX, e.currentTarget)}
@@ -283,7 +293,7 @@ export function ExerciseLineChart({
             <g key={t}>
               <line x1={left} x2={width - right} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth={1} />
               <text x={left - 6} y={y(t) + 4} fontSize={11} fill="var(--muted)" textAnchor="end" className="tabular-nums">
-                {t}
+                {fmt(t)}
               </text>
             </g>
           ))}

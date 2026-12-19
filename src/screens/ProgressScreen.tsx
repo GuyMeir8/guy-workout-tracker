@@ -105,6 +105,18 @@ export function ProgressScreen() {
         <span className="block text-xs text-muted">Average of your last 3 entries</span>
       </LinkRow>
 
+      <SectionTitle>Running</SectionTitle>
+      <LinkRow
+        onClick={() => navigate('/progress/running')}
+        detail={(() => {
+          const n = activities.filter((a) => a.typeId === 'run').length;
+          return n ? `${n} run${n === 1 ? '' : 's'}` : 'No runs yet';
+        })()}
+      >
+        <span className="block font-medium">Running progress</span>
+        <span className="block text-xs text-muted">Times for 5 km, 10 km… and your longest run</span>
+      </LinkRow>
+
       <SectionTitle>Calendar</SectionTitle>
       <div className="rounded-2xl bg-surface p-4">
         <TrainingCalendar weeks={calendarWeeks(byDate, today, 17, activitiesByDate)} today={today} describe={describe} />

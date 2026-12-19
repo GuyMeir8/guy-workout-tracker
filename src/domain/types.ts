@@ -163,5 +163,7 @@ export interface Settings {
   /** Start the rest timer automatically after each set (default on). */
   restTimerAuto?: boolean;
   theme: Theme;
+  /** Running progress: distances to compare times on, and the start of the longest-run period. */
+  running?: { distances: number[]; longestSince: DateKey | null };
   updatedAt: Timestamp;
 }
