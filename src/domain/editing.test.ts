@@ -18,6 +18,7 @@ import {
 } from './editing';
 import { BackupError, buildBackup, describeBackup, parseBackup } from './backup';
 import { createSession, logSet } from './session';
+import { formatWarmupAmount, parseWarmupAmount } from './warmup';
 
 const { exercises, templates, settings } = buildSeed();
 const exerciseById = new Map(exercises.map((e) => [e.id, e]));
@@ -139,5 +140,25 @@ describe('backup import (database)', () => {
     expect(await real.exercises.count()).toBe(13);
     expect((await real.exercises.get(renamed.data.exercises[0].id))!.name).toBe('Renamed');
     await real.delete();
+  });
+});
+
+describe('warm-up amounts', () => {
+  it('reads the stored text', () => {
+    expect(parseWarmupAmount('30 s')).toEqual({ value: 30, unit: 'sec', perSide: false });
+    expect(parseWarmupAmount('15')).toEqual({ value: 15, unit: 'reps', perSide: false });
+    expect(parseWarmupAmount('10 / side')).toEqual({ value: 10, unit: 'reps', perSide: true });
+    expect(parseWarmupAmount('12 reps')).toEqual({ value: 12, unit: 'reps', perSide: false });
+    expect(parseWarmupAmount('1 min')).toEqual({ value: 60, unit: 'sec', perSide: false });
+    expect(parseWarmupAmount('')).toEqual({ value: null, unit: 'reps', perSide: false });
+  });
+  it('writes readable text that reads back the same', () => {
+    const cases = [
+      { value: 10, unit: 'reps' as const, perSide: false },
+      { value: 1, unit: 'reps' as const, perSide: true },
+      { value: 30, unit: 'sec' as const, perSide: true },
+    ];
+    expect(cases.map(formatWarmupAmount)).toEqual(['10 reps', '1 rep / side', '30 s / side']);
+    for (const c of cases) expect(parseWarmupAmount(formatWarmupAmount(c))).toEqual(c);
   });
 });

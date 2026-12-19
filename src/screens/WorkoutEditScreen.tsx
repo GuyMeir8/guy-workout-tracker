@@ -1,9 +1,8 @@
-import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { useBlocker, useParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
-import { deleteTemplate, updateTemplate } from '../db/edit';
-import { updateSettings } from '../hooks/useAppData';
+import { createExercise, deleteTemplate, updateExercise } from '../db/edit';
 import {
   addTemplateExercise,
   addWarmup,
@@ -12,21 +11,129 @@ import {
   removeTemplateExercise,
   removeWarmup,
   setTemplateTarget,
-  toggleInRotation,
   updateWarmup,
 } from '../domain/editing';
-import { defaultTargetFor } from '../domain/session';
+import { PLACEHOLDER_TARGET, defaultTargetFor } from '../domain/session';
 import { formatTarget } from '../domain/format';
-import type { WorkoutTemplate } from '../domain/types';
+import { DEFAULT_WARMUP_AMOUNT, formatWarmupAmount, parseWarmupAmount, type WarmupAmount } from '../domain/warmup';
+import { DEFAULT_STEP, type ExerciseKind, type WarmupItem, type WorkoutTemplate } from '../domain/types';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { Sheet } from '../components/Sheet';
 import { TargetEditor } from '../components/TargetEditor';
-import { MoveButtons, PageHeader, SectionTitle, SwitchRow, TextInput, useGoBack } from '../components/ui';
+import { MoveButtons, PageHeader, SectionTitle, Segmented, SwitchRow, TextInput, useGoBack } from '../components/ui';
 
 const removeButton =
   'grid h-10 w-9 shrink-0 place-items-center rounded-lg text-xl leading-none text-muted active:bg-line active:text-red-400';
 
-/** Edit one workout: name, warm-up, exercises and their targets. */
+interface Draft {
+  template: WorkoutTemplate;
+  inRotation: boolean;
+}
+
+const UNIT_OPTIONS: { key: string; label: string; unit: WarmupAmount['unit']; perSide: boolean }[] = [
+  { key: 'reps', label: 'reps', unit: 'reps', perSide: false },
+  { key: 'reps-side', label: 'reps / side', unit: 'reps', perSide: true },
+  { key: 'sec', label: 'seconds', unit: 'sec', perSide: false },
+  { key: 'sec-side', label: 'sec / side', unit: 'sec', perSide: true },
+];
+
+/** Warm-up amount: a number and a unit (reps, seconds, per side). */
+function WarmupAmountInput({ item, onChange }: { item: WarmupItem; onChange: (detail: string) => void }) {
+  const amount = parseWarmupAmount(item.detail);
+  const [text, setText] = useState(amount.value?.toString() ?? '');
+  useEffect(() => setText(parseWarmupAmount(item.detail).value?.toString() ?? ''), [item.detail]);
+  const unitKey = UNIT_OPTIONS.find((o) => o.unit === amount.unit && o.perSide === amount.perSide)!.key;
+
+  const commitValue = (raw: string) => {
+    const n = parseInt(raw, 10);
+    const next = formatWarmupAmount({ ...amount, value: Number.isFinite(n) && n > 0 ? n : null });
+    if (next !== (item.detail ?? '')) onChange(next);
+  };
+
+  return (
+    <div className="flex gap-1.5">
+      <input
+        aria-label={`${item.label} amount`}
+        inputMode="numeric"
+        pattern="[0-9]*"
+        placeholder="–"
+        value={text}
+        onChange={(e) => setText(e.target.value.replace(/\D/g, '').slice(0, 4))}
+        onBlur={() => commitValue(text)}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        className="h-11 w-16 shrink-0 rounded-xl border border-line bg-surface-2 text-center text-base tabular-nums focus:border-accent focus:outline-none"
+      />
+      <select
+        aria-label={`${item.label} unit`}
+        value={unitKey}
+        onChange={(e) => {
+          const o = UNIT_OPTIONS.find((x) => x.key === e.target.value)!;
+          onChange(formatWarmupAmount({ value: amount.value ?? DEFAULT_WARMUP_AMOUNT.value, unit: o.unit, perSide: o.perSide }));
+        }}
+        className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface-2 px-2 text-base focus:border-accent focus:outline-none"
+      >
+        {UNIT_OPTIONS.map((o) => (
+          <option key={o.key} value={o.key}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+/** Create an exercise right from the workout editor. */
+function NewExerciseForm({ onCreate, onCancel }: { onCreate: (id: string, kind: ExerciseKind) => void; onCancel: () => void }) {
+  const [name, setName] = useState('');
+  const [kind, setKind] = useState<ExerciseKind>('reps');
+  const [unilateral, setUnilateral] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <form
+      onSubmit={async (ev) => {
+        ev.preventDefault();
+        if (!name.trim() || busy) return;
+        setBusy(true);
+        const id = await createExercise(name);
+        await updateExercise(id, { kind, unilateral, step: DEFAULT_STEP[kind] });
+        onCreate(id, kind);
+      }}
+      className="space-y-2"
+    >
+      <input
+        autoFocus
+        aria-label="Exercise name"
+        placeholder="Name, e.g. Lunges"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        className="h-12 w-full rounded-xl border border-line bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none"
+      />
+      <Segmented<ExerciseKind>
+        value={kind}
+        options={[
+          { value: 'reps', label: 'Reps' },
+          { value: 'hold', label: 'Hold (seconds)' },
+        ]}
+        onChange={setKind}
+      />
+      <SwitchRow label="Per side" hint="Log left and right separately" checked={unilateral} onChange={setUnilateral} />
+      <div className="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" onClick={onCancel} className="h-12 rounded-xl bg-surface-2 font-medium">
+          Back
+        </button>
+        <button type="submit" disabled={!name.trim() || busy} className="h-12 rounded-xl bg-accent font-semibold text-accent-fg disabled:opacity-40">
+          Create and add
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Edit one workout: name, warm-up, exercises and their targets. Changes
+ * stay in a draft until you tap Save; leaving asks before throwing them away.
+ */
 export function WorkoutEditScreen() {
   const { id = '' } = useParams();
   const goBack = useGoBack('/settings');
@@ -39,19 +146,71 @@ export function WorkoutEditScreen() {
     ]);
     return { template, exercises, templates, settings };
   }, [id]);
+
+  const [draft, setDraftState] = useState<Draft | null>(null);
+  const draftRef = useRef<Draft | null>(null);
+  const setDraft = (d: Draft) => {
+    draftRef.current = d;
+    setDraftState(d);
+  };
   const [open, setOpen] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<'add' | 'delete' | null>(null);
+  const [sheet, setSheet] = useState<'add' | 'create' | 'delete' | null>(null);
+  const [saving, setSaving] = useState(false);
+  const leaving = useRef(false);
+
+  const saved: Draft | null =
+    data?.template && !data.template.deletedAt
+      ? { template: data.template, inRotation: data.settings?.rotation.includes(data.template.id) ?? false }
+      : null;
+
+  // Start the draft from the saved workout once it has loaded.
+  useEffect(() => {
+    if (saved && !draftRef.current) setDraft(saved);
+  });
+
+  const dirty = !!draft && !!saved && JSON.stringify(draft) !== JSON.stringify(saved);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty && !leaving.current && currentLocation.pathname !== nextLocation.pathname,
+  );
 
   if (!data) return null;
-  const { template: t, settings } = data;
-  if (!t || t.deletedAt) return <PageHeader title="Workout not found" fallback="/settings" />;
+  if (!saved) return <PageHeader title="Workout not found" fallback="/settings" />;
+  if (!draft) return null;
 
-  const change = (fn: (x: WorkoutTemplate) => WorkoutTemplate) => void updateTemplate(t.id, fn);
+  const t = draft.template;
+  const change = (fn: (x: WorkoutTemplate) => WorkoutTemplate) => {
+    const cur = draftRef.current!;
+    setDraft({ ...cur, template: fn(cur.template) });
+  };
   const exerciseById = new Map(data.exercises.map((e) => [e.id, e]));
-  const inRotation = settings?.rotation.includes(t.id) ?? false;
+
+  /** Writes the draft (workout + its place in the rotation) to the database. */
+  const persist = async () => {
+    const d = draftRef.current!;
+    setSaving(true);
+    await db.transaction('rw', db.templates, db.settings, async () => {
+      await db.templates.put(d.template);
+      const settings = await db.settings.get('settings');
+      if (settings && settings.rotation.includes(d.template.id) !== d.inRotation) {
+        await db.settings.put({
+          ...settings,
+          rotation: d.inRotation
+            ? [...settings.rotation, d.template.id]
+            : settings.rotation.filter((x) => x !== d.template.id),
+        });
+      }
+    });
+  };
+
+  const save = async () => {
+    await persist();
+    leaving.current = true;
+    goBack();
+  };
 
   return (
-    <div className="pb-10">
+    <div className="pb-32">
       <PageHeader title={`Workout ${t.code} · ${t.name}`} fallback="/settings" />
 
       <SectionTitle>Name</SectionTitle>
@@ -69,15 +228,19 @@ export function WorkoutEditScreen() {
       <div className="mt-2">
         <SwitchRow
           label="In the rotation"
-          hint={inRotation ? 'Suggested on the Today screen in turn' : 'Only started by switching to it'}
-          checked={inRotation}
-          onChange={() => settings && void updateSettings({ rotation: toggleInRotation(settings.rotation, t.id) })}
+          hint={draft.inRotation ? 'Suggested on the Today screen in turn' : 'Only started by switching to it'}
+          checked={draft.inRotation}
+          onChange={(inRotation) => setDraft({ ...draftRef.current!, inRotation })}
         />
       </div>
 
       <SectionTitle
         action={
-          <button type="button" onClick={() => change((x) => addWarmup(x, 'New item'))} className="h-9 text-sm font-medium text-accent">
+          <button
+            type="button"
+            onClick={() => change((x) => addWarmup(x, 'New item', formatWarmupAmount(DEFAULT_WARMUP_AMOUNT)))}
+            className="h-9 text-sm font-medium text-accent"
+          >
             + Add
           </button>
         }
@@ -87,8 +250,8 @@ export function WorkoutEditScreen() {
       {t.warmup.length === 0 && <p className="text-sm text-muted">No warm-up.</p>}
       <ul className="space-y-2">
         {t.warmup.map((w, i) => (
-          <li key={w.id} className="flex items-center gap-0.5 rounded-2xl bg-surface p-2">
-            <div className="grid min-w-0 flex-1 grid-cols-[1fr_4.25rem] gap-1.5">
+          <li key={w.id} className="space-y-1.5 rounded-2xl bg-surface p-2">
+            <div className="flex items-center gap-0.5">
               <TextInput
                 label="Warm-up item"
                 value={w.label}
@@ -96,22 +259,16 @@ export function WorkoutEditScreen() {
                 onSave={(label) => change((x) => updateWarmup(x, w.id, label, w.detail))}
                 className="h-11"
               />
-              <TextInput
-                label="Amount"
-                placeholder="30 s"
-                value={w.detail ?? ''}
-                onSave={(detail) => change((x) => updateWarmup(x, w.id, w.label, detail))}
-                className="h-11 px-1 text-center"
+              <MoveButtons
+                label={w.label}
+                onUp={i > 0 ? () => change((x) => moveWarmup(x, w.id, -1)) : undefined}
+                onDown={i < t.warmup.length - 1 ? () => change((x) => moveWarmup(x, w.id, 1)) : undefined}
               />
+              <button type="button" aria-label={`Remove ${w.label}`} onClick={() => change((x) => removeWarmup(x, w.id))} className={removeButton}>
+                ×
+              </button>
             </div>
-            <MoveButtons
-              label={w.label}
-              onUp={i > 0 ? () => change((x) => moveWarmup(x, w.id, -1)) : undefined}
-              onDown={i < t.warmup.length - 1 ? () => change((x) => moveWarmup(x, w.id, 1)) : undefined}
-            />
-            <button type="button" aria-label={`Remove ${w.label}`} onClick={() => change((x) => removeWarmup(x, w.id))} className={removeButton}>
-              ×
-            </button>
+            <WarmupAmountInput item={w} onChange={(detail) => change((x) => updateWarmup(x, w.id, w.label, detail))} />
           </li>
         ))}
       </ul>
@@ -187,7 +344,41 @@ export function WorkoutEditScreen() {
         Delete workout
       </button>
 
+      {/* Save bar */}
+      <div
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-bg/95 backdrop-blur-md"
+        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
+      >
+        <div className="mx-auto grid max-w-md grid-cols-[1fr_2fr] gap-2 px-5 pt-3">
+          <button
+            type="button"
+            disabled={!dirty || saving}
+            onClick={() => setDraft(saved)}
+            className="h-12 rounded-xl bg-surface font-medium text-muted disabled:opacity-40"
+          >
+            Undo changes
+          </button>
+          <button
+            type="button"
+            // Not disabled when nothing looks changed: a name still being typed is
+            // only committed when the field loses focus, i.e. on this tap.
+            disabled={saving}
+            onClick={save}
+            className="h-12 rounded-xl bg-accent font-semibold text-accent-fg disabled:opacity-40"
+          >
+            Save
+          </button>
+        </div>
+      </div>
+
       <Sheet open={sheet === 'add'} title={`Add to workout ${t.code}`} onClose={() => setSheet(null)}>
+        <button
+          type="button"
+          onClick={() => setSheet('create')}
+          className="mb-2 h-14 w-full rounded-2xl border border-dashed border-line px-4 text-left font-medium text-accent active:bg-surface-2"
+        >
+          + Create a new exercise
+        </button>
         <ExercisePicker
           exercises={data.exercises}
           exclude={new Set(t.exercises.map((r) => r.exerciseId))}
@@ -196,7 +387,16 @@ export function WorkoutEditScreen() {
             setSheet(null);
           }}
         />
-        <p className="mt-3 text-xs text-muted">Missing one? Create it in Settings → Exercises.</p>
+      </Sheet>
+
+      <Sheet open={sheet === 'create'} title="New exercise" onClose={() => setSheet(null)}>
+        <NewExerciseForm
+          onCancel={() => setSheet('add')}
+          onCreate={(exId, kind) => {
+            change((x) => addTemplateExercise(x, exId, PLACEHOLDER_TARGET[kind]));
+            setSheet(null);
+          }}
+        />
       </Sheet>
 
       <Sheet open={sheet === 'delete'} title={`Delete workout ${t.code}?`} onClose={() => setSheet(null)}>
@@ -209,11 +409,34 @@ export function WorkoutEditScreen() {
             type="button"
             onClick={async () => {
               await deleteTemplate(t.id);
+              leaving.current = true;
               goBack();
             }}
             className="h-12 rounded-xl bg-red-500/90 font-semibold text-white"
           >
             Delete
+          </button>
+        </div>
+      </Sheet>
+
+      <Sheet open={blocker.state === 'blocked'} title="Leave without saving?" onClose={() => blocker.reset?.()}>
+        <p className="text-sm text-muted">Your changes to this workout haven't been saved.</p>
+        <div className="mt-5 grid gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              await persist();
+              blocker.proceed?.();
+            }}
+            className="h-12 rounded-xl bg-accent font-semibold text-accent-fg"
+          >
+            Save changes
+          </button>
+          <button type="button" onClick={() => blocker.proceed?.()} className="h-12 rounded-xl bg-surface-2 font-medium text-red-400">
+            Discard changes
+          </button>
+          <button type="button" onClick={() => blocker.reset?.()} className="h-12 rounded-xl font-medium text-muted">
+            Keep editing
           </button>
         </div>
       </Sheet>

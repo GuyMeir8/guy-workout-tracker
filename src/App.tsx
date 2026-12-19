@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { HashRouter, Outlet, Route, Routes } from 'react-router';
+import { Outlet, Route, RouterProvider, createHashRouter, createRoutesFromElements } from 'react-router';
 import { BottomNav } from './components/BottomNav';
 import { useSettings } from './hooks/useAppData';
 import { TodayScreen } from './screens/TodayScreen';
@@ -43,26 +43,29 @@ function FullScreenLayout() {
   );
 }
 
+// Hash routing works on GitHub Pages without server rewrites. A data router
+// (rather than <HashRouter>) lets the workout editor warn about unsaved changes.
+const router = createHashRouter(
+  createRoutesFromElements(
+    <>
+      <Route element={<TabsLayout />}>
+        <Route path="/" element={<TodayScreen />} />
+        <Route path="/history" element={<HistoryScreen />} />
+        <Route path="/progress" element={<ComingSoon title="Progress" phase={5} />} />
+        <Route path="/settings" element={<SettingsScreen />} />
+      </Route>
+      <Route element={<FullScreenLayout />}>
+        <Route path="/session/:id" element={<SessionScreen />} />
+        <Route path="/session/:id/review" element={<ReviewScreen />} />
+        <Route path="/exercises" element={<ExercisesScreen />} />
+        <Route path="/exercises/:id" element={<ExerciseScreen />} />
+        <Route path="/workouts/:id" element={<WorkoutEditScreen />} />
+      </Route>
+    </>,
+  ),
+);
+
 export function App() {
   useTheme();
-  return (
-    // Hash routing works on GitHub Pages without server rewrites.
-    <HashRouter>
-      <Routes>
-        <Route element={<TabsLayout />}>
-          <Route path="/" element={<TodayScreen />} />
-          <Route path="/history" element={<HistoryScreen />} />
-          <Route path="/progress" element={<ComingSoon title="Progress" phase={5} />} />
-          <Route path="/settings" element={<SettingsScreen />} />
-        </Route>
-        <Route element={<FullScreenLayout />}>
-          <Route path="/session/:id" element={<SessionScreen />} />
-          <Route path="/session/:id/review" element={<ReviewScreen />} />
-          <Route path="/exercises" element={<ExercisesScreen />} />
-          <Route path="/exercises/:id" element={<ExerciseScreen />} />
-          <Route path="/workouts/:id" element={<WorkoutEditScreen />} />
-        </Route>
-      </Routes>
-    </HashRouter>
-  );
+  return <RouterProvider router={router} />;
 }
