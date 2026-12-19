@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { format, isSameMonth, parseISO } from 'date-fns';
+import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { db } from '../db/db';
 import { todayKey } from '../domain/dates';
 import { formatResult } from '../domain/session';
@@ -9,17 +9,23 @@ import { activitySummary } from '../domain/activities';
 import { currentWeight } from '../domain/weight';
 import {
   activityCountByDate,
+  barUnitFor,
   calendarWeeks,
   countByDate,
   countedSessions,
   exerciseHistory,
   loggedExerciseCounts,
-  weekStartOf,
-  weeklyCounts,
+  periodCounts,
+  PROGRESS_RANGES,
+  progressRangeStart,
+  RANGE_NAMES,
+  weeksBetween,
+  type ProgressRange,
 } from '../domain/progress';
+import { useProgressRange } from '../hooks/useProgressRange';
 import type { Exercise, WorkoutTemplate } from '../domain/types';
-import { ExerciseLineChart, TrainingCalendar, WeeklyBars } from '../components/charts';
-import { LinkRow, PageHeader, SectionTitle } from '../components/ui';
+import { ExerciseLineChart, PeriodBars, TrainingCalendar } from '../components/charts';
+import { LinkRow, PageHeader, SectionTitle, Segmented } from '../components/ui';
 import { ChevronIcon } from '../components/icons';
 
 function Stat({ label, value }: { label: string; value: number | string }) {
@@ -33,9 +39,16 @@ function Stat({ label, value }: { label: string; value: number | string }) {
 
 const unitOf = (e: Exercise) => (e.kind === 'hold' ? 's' : 'reps');
 
-/** The Progress tab: training calendar, workouts per week and each exercise over time. */
+const RANGE_OPTIONS = PROGRESS_RANGES.map((r) => ({ value: r, label: r }));
+
+function RangePicker({ value, onChange }: { value: ProgressRange; onChange: (r: ProgressRange) => void }) {
+  return <Segmented value={value} options={RANGE_OPTIONS} onChange={onChange} />;
+}
+
+/** The Progress tab: exercises, weight and running links, workouts per period and the calendar. */
 export function ProgressScreen() {
   const navigate = useNavigate();
+  const [range, setRange] = useProgressRange();
   const today = todayKey();
   const data = useLiveQuery(async () => {
     const [sessions, templates, exercises, activities, weights] = await Promise.all([
@@ -55,23 +68,31 @@ export function ProgressScreen() {
   });
   if (!data) return null;
 
-  const { sessions, templates, exercises, activities, weight } = data;
+  const { templates, exercises, weight } = data;
+  const earliest = [data.sessions[0]?.date, ...data.activities.map((a) => a.date)].filter(Boolean).sort()[0] ?? null;
+  const from = progressRangeStart(range, today, earliest);
+  const inRange = (d: string) => d >= from && d <= today;
+  const sessions = data.sessions.filter((s) => inRange(s.date));
+  const activities = data.activities.filter((a) => inRange(a.date));
+
   const templateById = new Map<string, WorkoutTemplate>(templates.map((t) => [t.id, t]));
-  const byDate = countByDate(sessions);
-  const activitiesByDate = activityCountByDate(activities);
-  const thisWeekStart = weekStartOf(today);
-  const thisWeek = sessions.filter((s) => s.date >= thisWeekStart && s.date <= today).length;
-  const thisMonth = sessions.filter((s) => isSameMonth(parseISO(s.date), parseISO(today))).length;
+  const byDate = countByDate(data.sessions);
+  const activitiesByDate = activityCountByDate(data.activities);
+  const weeks = weeksBetween(from, today);
+  const days = differenceInCalendarDays(parseISO(today), parseISO(from)) + 1;
+  const perWeek = Math.round((sessions.length / days) * 7 * 10) / 10;
+  const unit = barUnitFor(from, today);
+  const runs = activities.filter((a) => a.typeId === 'run').length;
 
   const describe = (date: string) => {
     const names = [
-      ...sessions
+      ...data.sessions
         .filter((s) => s.date === date)
         .map((s) => {
           const t = templateById.get(s.templateId);
           return t ? `Workout ${t.code} · ${t.name}` : 'Workout';
         }),
-      ...activities.filter((a) => a.date === date).map((a) => activitySummary(a).title),
+      ...data.activities.filter((a) => a.date === date).map((a) => activitySummary(a).title),
     ];
     return names.length ? names.join(', ') : null;
   };
@@ -89,47 +110,26 @@ export function ProgressScreen() {
     <div className="animate-rise-in">
       <h1 className="text-3xl font-semibold tracking-tight">Progress</h1>
 
-      <div className="mt-5 grid grid-cols-3 gap-2">
-        <Stat label="This week" value={thisWeek} />
-        <Stat label="This month" value={thisMonth} />
-        <Stat label="In total" value={sessions.length} />
+      <div className="mt-5">
+        <RangePicker value={range} onChange={setRange} />
       </div>
 
-      {sessions.length === 0 && (
-        <p className="mt-6 text-muted">Finish a workout and your progress shows up here.</p>
-      )}
-
-      <SectionTitle>Body weight</SectionTitle>
-      <LinkRow onClick={() => navigate('/weight')} detail={weight !== null ? `${weight} kg` : 'Not logged yet'}>
-        <span className="block font-medium">Weight chart</span>
-        <span className="block text-xs text-muted">Average of your last 3 entries</span>
-      </LinkRow>
-
-      <SectionTitle>Running</SectionTitle>
-      <LinkRow
-        onClick={() => navigate('/progress/running')}
-        detail={(() => {
-          const n = activities.filter((a) => a.typeId === 'run').length;
-          return n ? `${n} run${n === 1 ? '' : 's'}` : 'No runs yet';
-        })()}
-      >
-        <span className="block font-medium">Running progress</span>
-        <span className="block text-xs text-muted">Times for 5 km, 10 km… and your longest run</span>
-      </LinkRow>
-
-      <SectionTitle>Calendar</SectionTitle>
-      <div className="rounded-2xl bg-surface p-4">
-        <TrainingCalendar weeks={calendarWeeks(byDate, today, 17, activitiesByDate)} today={today} describe={describe} />
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <Stat label={`Workout${sessions.length === 1 ? '' : 's'}`} value={sessions.length} />
+        <Stat label="Per week" value={perWeek} />
+        <Stat label={`Activit${activities.length === 1 ? 'y' : 'ies'}`} value={activities.length} />
       </div>
+      <p className="mt-2 text-xs text-muted">
+        {range === 'All' ? 'All time' : `The ${RANGE_NAMES[range]}`}: {format(parseISO(from), 'MMM d, yyyy')} – today
+      </p>
 
-      <SectionTitle>{activities.length ? 'Per week' : 'Workouts per week'}</SectionTitle>
-      <div className="rounded-2xl bg-surface p-4">
-        <WeeklyBars weeks={weeklyCounts(byDate, today, 12, activitiesByDate)} />
-      </div>
-
-      {tracked.length > 0 && (
+      <SectionTitle>Exercises</SectionTitle>
+      {tracked.length === 0 ? (
+        <p className="rounded-2xl bg-surface px-4 py-3 text-sm text-muted">
+          {data.sessions.length ? 'No workouts in this period.' : 'Finish a workout and your progress shows up here.'}
+        </p>
+      ) : (
         <>
-          <SectionTitle>Exercises</SectionTitle>
           <ul className="space-y-2">
             {tracked.map(({ e, first, last, n }) => {
               const diff = last.total - first.total;
@@ -159,9 +159,34 @@ export function ProgressScreen() {
               );
             })}
           </ul>
-          <p className="mt-2 text-xs text-muted">The number on the right: change in total since the first workout.</p>
+          <p className="mt-2 text-xs text-muted">The number on the right: change in total over this period.</p>
         </>
       )}
+
+      <SectionTitle>Body weight</SectionTitle>
+      <LinkRow onClick={() => navigate('/weight')} detail={weight !== null ? `${weight} kg` : 'Not logged yet'}>
+        <span className="block font-medium">Weight chart</span>
+        <span className="block text-xs text-muted">Average of your last 3 entries</span>
+      </LinkRow>
+
+      <SectionTitle>Running</SectionTitle>
+      <LinkRow
+        onClick={() => navigate('/progress/running')}
+        detail={runs ? `${runs} run${runs === 1 ? '' : 's'}` : 'No runs'}
+      >
+        <span className="block font-medium">Running progress</span>
+        <span className="block text-xs text-muted">Times for 5 km, 10 km… and your longest run</span>
+      </LinkRow>
+
+      <SectionTitle>{`${data.activities.length ? 'Training' : 'Workouts'} per ${unit}`}</SectionTitle>
+      <div className="rounded-2xl bg-surface p-4">
+        <PeriodBars key={`${range}-${unit}`} bars={periodCounts(byDate, activitiesByDate, from, today, unit)} unit={unit} />
+      </div>
+
+      <SectionTitle>Calendar</SectionTitle>
+      <div className="rounded-2xl bg-surface p-4">
+        <TrainingCalendar weeks={calendarWeeks(byDate, today, Math.max(5, weeks), activitiesByDate)} today={today} describe={describe} />
+      </div>
     </div>
   );
 }
@@ -171,6 +196,11 @@ export function ExerciseProgressScreen() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [selected, setSelected] = useState<number | null>(null);
+  const [range, setRangeRaw] = useProgressRange();
+  const setRange = (r: ProgressRange) => {
+    setSelected(null);
+    setRangeRaw(r);
+  };
   const data = useLiveQuery(async () => {
     const [exercise, sessions] = await Promise.all([db.exercises.get(id ?? ''), db.sessions.toArray()]);
     return { exercise, sessions };
@@ -179,9 +209,12 @@ export function ExerciseProgressScreen() {
   if (!data.exercise) return <Navigate to="/progress" replace />;
 
   const e = data.exercise;
-  const pts = exerciseHistory(e.id, e.unilateral, data.sessions);
+  const all = exerciseHistory(e.id, e.unilateral, data.sessions);
+  const today = todayKey();
+  const from = progressRangeStart(range, today, all[0]?.date ?? null);
+  const pts = all.filter((x) => x.date >= from);
   const unit = unitOf(e);
-  const sel = selected ?? pts.length - 1;
+  const sel = selected !== null && selected < pts.length ? selected : pts.length - 1;
   const p = pts[sel];
   const bestEver = pts.length ? Math.max(...pts.map((x) => x.best)) : 0;
 
@@ -189,11 +222,15 @@ export function ExerciseProgressScreen() {
     <div className="pb-12">
       <PageHeader title={e.name} fallback="/progress" />
 
+      <div className="mt-5">
+        <RangePicker value={range} onChange={setRange} />
+      </div>
+
       {pts.length === 0 ? (
-        <p className="mt-6 text-muted">No results yet for this exercise.</p>
+        <p className="mt-6 text-muted">{all.length ? `No results in the ${RANGE_NAMES[range]}.` : 'No results yet for this exercise.'}</p>
       ) : (
         <>
-          <div className="mt-5 grid grid-cols-3 gap-2">
+          <div className="mt-3 grid grid-cols-3 gap-2">
             <Stat label={`First total`} value={pts[0].total} />
             <Stat label={`Last total`} value={pts.at(-1)!.total} />
             <Stat label={`Best set${e.unilateral ? ' / side' : ''}`} value={bestEver} />

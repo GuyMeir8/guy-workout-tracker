@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calendarWeeks, countByDate, exerciseHistory, loggedExerciseCounts, setResult, weekStartOf, weeklyCounts } from './progress';
+import { barUnitFor, calendarWeeks, countByDate, periodCounts, progressRangeStart, weeksBetween, exerciseHistory, loggedExerciseCounts, setResult, weekStartOf, weeklyCounts } from './progress';
 import type { Session, SessionExercise } from './types';
 
 let n = 0;
@@ -75,5 +75,44 @@ describe('exercise history', () => {
       ['2026-12-10', 17, 6, 18],
     ]);
     expect(loggedExerciseCounts(sessions)).toEqual(new Map([['push', 2], ['dip', 2]]));
+  });
+});
+
+describe('progress periods', () => {
+  const today = '2026-12-19'; // Saturday
+  it('starts each period on the right day', () => {
+    expect(progressRangeStart('1W', today)).toBe('2026-12-13');
+    expect(progressRangeStart('1M', today)).toBe('2026-11-20');
+    expect(progressRangeStart('3M', today)).toBe('2026-09-20');
+    expect(progressRangeStart('1Y', today)).toBe('2025-12-20');
+    expect(progressRangeStart('All', today, '2024-03-02')).toBe('2024-03-02');
+    expect(progressRangeStart('All', today, null)).toBe(today);
+  });
+
+  it('picks days, weeks or months for the bars', () => {
+    expect(barUnitFor('2026-12-13', today)).toBe('day');
+    expect(barUnitFor('2026-09-20', today)).toBe('week');
+    expect(barUnitFor('2025-12-20', today)).toBe('month');
+    expect(weeksBetween('2026-12-13', today)).toBe(1);
+    expect(weeksBetween('2026-12-12', today)).toBe(2);
+  });
+
+  it('counts per day, week and month', () => {
+    const byDate = new Map([['2026-12-14', 1], ['2026-12-02', 2], ['2026-11-30', 1]]);
+    const acts = new Map([['2026-12-18', 1]]);
+    expect(periodCounts(byDate, acts, '2026-12-17', today, 'day')).toEqual([
+      { start: '2026-12-17', count: 0, activities: 0 },
+      { start: '2026-12-18', count: 0, activities: 1 },
+      { start: '2026-12-19', count: 0, activities: 0 },
+    ]);
+    expect(periodCounts(byDate, acts, '2026-12-01', today, 'week').map((p) => [p.start, p.count])).toEqual([
+      ['2026-11-29', 2],
+      ['2026-12-06', 0],
+      ['2026-12-13', 1],
+    ]);
+    expect(periodCounts(byDate, acts, '2026-11-15', today, 'month').map((p) => [p.start, p.count, p.activities])).toEqual([
+      ['2026-11-01', 1],
+      ['2026-12-01', 3],
+    ].map(([a, b], i) => [a, b, i === 1 ? 1 : 0]));
   });
 });

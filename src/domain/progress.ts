@@ -1,4 +1,4 @@
-import { addDays, addWeeks, parseISO, startOfWeek } from 'date-fns';
+import { addDays, addMonths, addWeeks, addYears, differenceInCalendarWeeks, parseISO, startOfMonth, startOfWeek } from 'date-fns';
 import { toDateKey } from './dates';
 import { isSetLogged } from './session';
 import { sessionCountsAsDone } from './rotation';
@@ -141,4 +141,85 @@ export function loggedExerciseCounts(sessions: readonly Session[]): Map<ID, numb
     for (const id of ids) m.set(id, (m.get(id) ?? 0) + 1);
   }
   return m;
+}
+
+// ---------------------------------------------------------------------------
+// Time period for the Progress tab
+// ---------------------------------------------------------------------------
+
+export type ProgressRange = '1W' | '1M' | '3M' | '6M' | '1Y' | 'All';
+export const PROGRESS_RANGES: ProgressRange[] = ['1W', '1M', '3M', '6M', '1Y', 'All'];
+export const RANGE_NAMES: Record<ProgressRange, string> = {
+  '1W': 'last 7 days',
+  '1M': 'last month',
+  '3M': 'last 3 months',
+  '6M': 'last 6 months',
+  '1Y': 'last year',
+  All: 'all time',
+};
+
+/** First day of the period. "All" starts at the earliest date given (or today). */
+export function progressRangeStart(range: ProgressRange, today: DateKey, earliest: DateKey | null = null): DateKey {
+  const d = parseISO(today);
+  switch (range) {
+    case '1W':
+      return toDateKey(addDays(d, -6));
+    case '1M':
+      return toDateKey(addDays(addMonths(d, -1), 1));
+    case '3M':
+      return toDateKey(addDays(addMonths(d, -3), 1));
+    case '6M':
+      return toDateKey(addDays(addMonths(d, -6), 1));
+    case '1Y':
+      return toDateKey(addDays(addYears(d, -1), 1));
+    default:
+      return earliest && earliest < today ? earliest : today;
+  }
+}
+
+/** Number of calendar weeks (Sunday-first) from `start` to `today`, at least 1. */
+export function weeksBetween(start: DateKey, today: DateKey): number {
+  return Math.max(1, differenceInCalendarWeeks(parseISO(today), parseISO(start), WEEK) + 1);
+}
+
+export type BarUnit = 'day' | 'week' | 'month';
+
+export interface PeriodCount {
+  /** First day of the day / week / month. */
+  start: DateKey;
+  count: number;
+  activities: number;
+}
+
+/** Bar size for a period: days for a week, weeks up to ~6 months, months beyond. */
+export function barUnitFor(start: DateKey, today: DateKey): BarUnit {
+  const weeks = weeksBetween(start, today);
+  return weeks <= 2 ? 'day' : weeks <= 27 ? 'week' : 'month';
+}
+
+/** Workouts and activities per day, week or month from `start` to `today`, oldest first. */
+export function periodCounts(
+  byDate: Map<DateKey, number>,
+  activitiesByDate: Map<DateKey, number>,
+  start: DateKey,
+  today: DateKey,
+  unit: BarUnit,
+): PeriodCount[] {
+  const keyOf = (date: DateKey) =>
+    unit === 'day' ? date : unit === 'week' ? weekStartOf(date) : toDateKey(startOfMonth(parseISO(date)));
+  const out: PeriodCount[] = [];
+  const index = new Map<DateKey, PeriodCount>();
+  for (let d = parseISO(start); toDateKey(d) <= today; d = addDays(d, 1)) {
+    const date = toDateKey(d);
+    const k = keyOf(date);
+    let p = index.get(k);
+    if (!p) {
+      p = { start: k, count: 0, activities: 0 };
+      index.set(k, p);
+      out.push(p);
+    }
+    p.count += byDate.get(date) ?? 0;
+    p.activities += activitiesByDate.get(date) ?? 0;
+  }
+  return out;
 }

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { format, parseISO } from 'date-fns';
-import type { CalendarDay, WeekCount } from '../domain/progress';
+import type { BarUnit, CalendarDay, PeriodCount } from '../domain/progress';
 
 /** Measures an element's width so charts draw at real pixel size (crisp text and lines). */
 function useWidth<T extends HTMLElement>() {
@@ -28,9 +28,18 @@ const fmtDay = (d: string) => format(parseISO(d), 'EEE, MMM d');
 // Workouts per week
 // ---------------------------------------------------------------------------
 
-export function WeeklyBars({ weeks }: { weeks: WeekCount[] }) {
+const BAR_TEXT: Record<BarUnit, { current: string; short: string; long: (d: Date) => string }> = {
+  day: { current: 'Today', short: 'EEE', long: (d) => format(d, 'EEE, MMM d') },
+  week: { current: 'This week', short: 'MMM d', long: (d) => `Week of ${format(d, 'MMM d')}` },
+  month: { current: 'This month', short: 'MMM yy', long: (d) => format(d, 'MMMM yyyy') },
+};
+
+/** Workouts (and activities, stacked) per day, week or month. */
+export function PeriodBars({ bars: weeks, unit }: { bars: PeriodCount[]; unit: BarUnit }) {
+  const text = BAR_TEXT[unit];
   const [ref, width] = useWidth<HTMLDivElement>();
-  const [sel, setSel] = useState(weeks.length - 1);
+  const [picked, setSel] = useState<number | null>(null);
+  const sel = picked !== null && picked < weeks.length ? picked : weeks.length - 1;
   const H = 120;
   const top = 8;
   const bottom = 20;
@@ -39,7 +48,7 @@ export function WeeklyBars({ weeks }: { weeks: WeekCount[] }) {
   const anyActivities = weeks.some((w) => w.activities > 0);
   const plotH = H - top - bottom;
   const slot = width > 0 ? (width - left) / weeks.length : 0;
-  const barW = Math.max(4, Math.min(22, slot - 6));
+  const barW = Math.max(3, Math.min(22, slot - (slot > 8 ? 6 : 2)));
   const y = (v: number) => top + plotH - (v / max) * plotH;
   const ticks = [0, max / 2, max];
   const w = weeks[sel];
@@ -48,7 +57,7 @@ export function WeeklyBars({ weeks }: { weeks: WeekCount[] }) {
     <div ref={ref}>
       {anyActivities && <Legend />}
       {width > 0 && (
-        <svg width={width} height={H} role="img" aria-label="Workouts per week, last 12 weeks" className="block">
+        <svg width={width} height={H} role="img" aria-label={`Workouts per ${unit}`} className="block">
           {ticks.map((t) => (
             <g key={t}>
               <line x1={left} x2={width} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth={1} />
@@ -64,7 +73,7 @@ export function WeeklyBars({ weeks }: { weeks: WeekCount[] }) {
             const gap = hW > 0 && hA > 0 ? 2 : 0;
             const showDate = i === 0 || i === weeks.length - 1 || i === Math.floor(weeks.length / 2);
             return (
-              <g key={wk.weekStart} onClick={() => setSel(i)} className="cursor-pointer">
+              <g key={wk.start} onClick={() => setSel(i)} className="cursor-pointer">
                 <rect x={cx - slot / 2} y={0} width={slot} height={H} fill="transparent" />
                 <g opacity={i === sel ? 1 : 0.6}>
                   {hW > 0 &&
@@ -88,7 +97,7 @@ export function WeeklyBars({ weeks }: { weeks: WeekCount[] }) {
                     fill="var(--muted)"
                     textAnchor={i === 0 ? 'start' : i === weeks.length - 1 ? 'end' : 'middle'}
                   >
-                    {i === weeks.length - 1 ? 'This week' : format(parseISO(wk.weekStart), 'MMM d')}
+                    {i === weeks.length - 1 ? text.current : format(parseISO(wk.start), text.short)}
                   </text>
                 )}
               </g>
@@ -98,7 +107,7 @@ export function WeeklyBars({ weeks }: { weeks: WeekCount[] }) {
       )}
       {w && (
         <Readout>
-          {sel === weeks.length - 1 ? 'This week' : `Week of ${format(parseISO(w.weekStart), 'MMM d')}`}:{' '}
+          {sel === weeks.length - 1 ? text.current : text.long(parseISO(w.start))}:{' '}
           <b>
             {w.count} workout{w.count === 1 ? '' : 's'}
             {w.activities > 0 && `, ${w.activities} activit${w.activities === 1 ? 'y' : 'ies'}`}
@@ -131,6 +140,8 @@ function roundedTopBar(x: number, y: number, w: number, h: number, r: number): s
 // Training calendar
 // ---------------------------------------------------------------------------
 
+const CHUNK = 17;
+
 export function TrainingCalendar({
   weeks,
   today,
@@ -144,52 +155,70 @@ export function TrainingCalendar({
   const [sel, setSel] = useState<string>(today);
   const labels = ['S', '', 'T', '', 'T', '', 'S'];
   const done = describe(sel);
+  // Long periods wrap into rows of CHUNK weeks, newest row first.
+  const chunks: CalendarDay[][][] = [];
+  for (let end = weeks.length; end > 0; end -= CHUNK) chunks.push(weeks.slice(Math.max(0, end - CHUNK), end));
+  const cols = Math.min(weeks.length, CHUNK);
+  const multi = chunks.length > 1;
 
   return (
     <div>
-      <div className="flex gap-1.5">
-        <div className="grid shrink-0 grid-rows-[1rem_repeat(7,1fr)] gap-[3px] text-[10px] leading-none text-muted">
-          <span />
-          {labels.map((l, i) => (
-            <span key={i} className="flex items-center">
-              {l}
-            </span>
-          ))}
-        </div>
-        <div className="grid min-w-0 flex-1 gap-[3px]" style={{ gridTemplateColumns: `repeat(${weeks.length}, minmax(0, 1fr))` }}>
-          {weeks.map((week, wi) => {
-            const first = week[0].date;
-            const newMonth = wi === 0 || first.slice(5, 7) !== weeks[wi - 1][0].date.slice(5, 7);
-            return (
-              <div key={first} className="grid grid-rows-[1rem_repeat(7,1fr)] gap-[3px]">
-                <span className="relative">
-                  {newMonth && wi < weeks.length - 1 && (
-                    <span className="absolute left-0 text-[10px] leading-none whitespace-nowrap text-muted">
-                      {format(parseISO(first), 'MMM')}
-                    </span>
-                  )}
+      <div className="space-y-3">
+        {chunks.map((chunk) => (
+          <div key={chunk[0][0].date} className="flex gap-1.5">
+            <div className="grid shrink-0 grid-rows-[1rem_repeat(7,1fr)] gap-[3px] text-[10px] leading-none text-muted">
+              <span />
+              {labels.map((l, i) => (
+                <span key={i} className="flex items-center">
+                  {l}
                 </span>
-                {week.map((d) => (
-                  <button
-                    key={d.date}
-                    type="button"
-                    disabled={d.future}
-                    aria-label={`${fmtDay(d.date)}${d.count ? ', workout' : ''}${d.activities ? ', activity' : ''}`}
-                    onClick={() => setSel(d.date)}
-                    style={
-                      d.count && d.activities
-                        ? { background: 'linear-gradient(135deg, var(--chart-workout) 50%, var(--chart-activity) 50%)' }
-                        : undefined
-                    }
-                    className={`aspect-square w-full rounded-[3px] ${
-                      d.future ? 'invisible' : d.count ? 'bg-workout' : d.activities ? 'bg-activity' : 'border-0 bg-surface-2'
-                    } ${d.date === sel ? 'ring-2 ring-fg ring-offset-1 ring-offset-bg' : d.date === today ? 'ring-1 ring-muted' : ''}`}
-                  />
-                ))}
-              </div>
-            );
-          })}
-        </div>
+              ))}
+            </div>
+            <div
+              className="grid min-w-0 flex-1 gap-[3px]"
+              style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, ${weeks.length >= CHUNK ? '1fr' : '1.75rem'}))` }}
+            >
+              {(() => {
+                // Month labels where a month starts; the first column's label is
+                // dropped if the next month starts within a few columns (no overlap).
+                const starts = chunk.map((w, i) => i === 0 || w[0].date.slice(5, 7) !== chunk[i - 1][0].date.slice(5, 7));
+                if (starts.slice(1, multi ? 4 : 3).some(Boolean)) starts[0] = false;
+                const firstLabel = starts.indexOf(true);
+                return chunk.map((week, wi) => ({ week, wi, newMonth: starts[wi], withYear: multi && wi === firstLabel }));
+              })().map(({ week, wi, newMonth, withYear }) => {
+                const first = week[0].date;
+                return (
+                  <div key={first} className="grid grid-rows-[1rem_repeat(7,1fr)] gap-[3px]">
+                    <span className="relative">
+                      {newMonth && (wi < chunk.length - 1 || chunk.length === 1) && (
+                        <span className="absolute left-0 text-[10px] leading-none whitespace-nowrap text-muted">
+                          {format(parseISO(first), withYear ? 'MMM yy' : 'MMM')}
+                        </span>
+                      )}
+                    </span>
+                    {week.map((d) => (
+                      <button
+                        key={d.date}
+                        type="button"
+                        disabled={d.future}
+                        aria-label={`${fmtDay(d.date)}${d.count ? ', workout' : ''}${d.activities ? ', activity' : ''}`}
+                        onClick={() => setSel(d.date)}
+                        style={
+                          d.count && d.activities
+                            ? { background: 'linear-gradient(135deg, var(--chart-workout) 50%, var(--chart-activity) 50%)' }
+                            : undefined
+                        }
+                        className={`aspect-square w-full rounded-[3px] ${
+                          d.future ? 'invisible' : d.count ? 'bg-workout' : d.activities ? 'bg-activity' : 'border-0 bg-surface-2'
+                        } ${d.date === sel ? 'ring-2 ring-fg ring-offset-1 ring-offset-bg' : d.date === today ? 'ring-1 ring-muted' : ''}`}
+                      />
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
       <div className="mt-2 flex items-center justify-between gap-3">
         <Readout>
