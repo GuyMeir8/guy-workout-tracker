@@ -12,6 +12,9 @@
   --accent: #34d399; /* emerald */
   --accent-fg: #04221a;
   --accent-soft: rgb(52 211 153 / 0.12);
+  /* Chart series (validated together for colour-blind separation). */
+  --chart-workout: #10b981;
+  --chart-activity: #3b82f6;
   color-scheme: dark;
 }
 
@@ -25,6 +28,8 @@
   --accent: #059669; /* darker emerald for contrast on white */
   --accent-fg: #ffffff;
   --accent-soft: rgb(5 150 105 / 0.1);
+  --chart-workout: #059669;
+  --chart-activity: #3b82f6;
   color-scheme: light;
 }
 
@@ -38,6 +43,8 @@
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
   --color-accent-soft: var(--accent-soft);
+  --color-workout: var(--chart-workout);
+  --color-activity: var(--chart-activity);
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 

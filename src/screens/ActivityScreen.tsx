@@ -1,0 +1,287 @@
+import { useEffect, useRef, useState } from 'react';
+import { useBlocker, useParams, useSearchParams } from 'react-router';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db/db';
+import { deleteActivity, saveActivity } from '../db/log';
+import { todayKey } from '../domain/dates';
+import { ACTIVITY_TYPES, activityType, formatPace, paceSecPerKm } from '../domain/activities';
+import type { Activity } from '../domain/types';
+import { Sheet } from '../components/Sheet';
+import { PageHeader, Segmented, useGoBack } from '../components/ui';
+
+interface Draft {
+  typeId: string;
+  date: string;
+  min: string;
+  sec: string;
+  fields: Record<string, string>;
+  notes: string;
+}
+
+function toDraft(a: Pick<Activity, 'typeId' | 'date' | 'durationSec' | 'data' | 'notes'>): Draft {
+  return {
+    typeId: a.typeId,
+    date: a.date,
+    min: a.durationSec ? String(Math.floor(a.durationSec / 60)) : '',
+    sec: a.durationSec % 60 ? String(a.durationSec % 60) : '',
+    fields: Object.fromEntries(Object.entries(a.data).map(([k, v]) => [k, String(v)])),
+    notes: a.notes ?? '',
+  };
+}
+
+const parseNum = (s: string) => Number(s.replace(',', '.'));
+
+const inputClass =
+  'h-12 w-full min-w-0 rounded-xl border border-line bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none';
+
+/** Log a new activity (`/activity/new?type=run`) or edit one (`/activity/:id`). */
+export function ActivityScreen() {
+  const { id } = useParams();
+  const [params] = useSearchParams();
+  const goBack = useGoBack('/history');
+  const isNew = id === 'new';
+  const existing = useLiveQuery(async () => (isNew ? null : ((await db.activities.get(id ?? '')) ?? null)), [id]);
+
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const saved = useRef<Draft | null>(null);
+  const leaving = useRef(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  useEffect(() => {
+    if (draft || existing === undefined) return;
+    const start =
+      existing ??
+      ({
+        typeId: activityType(params.get('type') ?? 'run').id,
+        date: params.get('date') ?? todayKey(),
+        durationSec: 0,
+        data: {},
+        notes: '',
+      } as const);
+    const d = toDraft(start);
+    saved.current = d;
+    setDraft(d);
+  }, [existing, draft, params]);
+
+  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(saved.current);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && !leaving.current && currentLocation.pathname !== nextLocation.pathname);
+
+  if (existing === undefined || !draft) return null;
+  if (!isNew && (existing === null || (existing.deletedAt && !leaving.current))) {
+    return (
+      <div>
+        <PageHeader title="Activity" fallback="/history" />
+        <p className="mt-6 text-muted">This activity was deleted.</p>
+      </div>
+    );
+  }
+
+  const type = activityType(draft.typeId);
+  const durationSec = Math.round((parseNum(draft.min || '0') || 0) * 60 + (parseNum(draft.sec || '0') || 0));
+  const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
+  const setField = (key: string, v: string) => set({ fields: { ...draft.fields, [key]: v } });
+
+  const km = type.fields.some((f) => f.key === 'distanceKm') ? parseNum(draft.fields.distanceKm ?? '') : NaN;
+  const pace = Number.isFinite(km) ? paceSecPerKm(durationSec, km) : null;
+
+  const numbersOk = type.fields
+    .filter((f) => f.kind === 'number')
+    .every((f) => !draft.fields[f.key] || (Number.isFinite(parseNum(draft.fields[f.key])) && parseNum(draft.fields[f.key]) >= 0));
+  const valid = durationSec > 0 && !!draft.date && draft.date <= todayKey() && numbersOk;
+
+  const persist = async () => {
+    const data: Activity['data'] = {};
+    for (const f of type.fields) {
+      const v = (draft.fields[f.key] ?? '').trim();
+      if (!v) continue;
+      data[f.key] = f.kind === 'number' ? parseNum(v) : v;
+    }
+    await saveActivity(
+      { typeId: draft.typeId, date: draft.date, durationSec, data, notes: draft.notes.trim() || undefined },
+      isNew ? undefined : id,
+    );
+  };
+
+  const save = async () => {
+    if (!valid) return;
+    await persist();
+    leaving.current = true;
+    saved.current = draft;
+    goBack();
+  };
+
+  return (
+    <div className="pb-32">
+      <PageHeader title={isNew ? 'Log activity' : type.name} fallback="/history" />
+
+      {isNew && (
+        <div className="mt-5">
+          <Segmented
+            value={draft.typeId}
+            options={ACTIVITY_TYPES.map((t) => ({ value: t.id, label: t.name }))}
+            onChange={(typeId) => set({ typeId })}
+          />
+        </div>
+      )}
+
+      <div className="mt-5 space-y-3">
+        <label className="flex h-12 items-center justify-between gap-3 rounded-xl bg-surface px-3">
+          <span className="text-sm text-muted">Date</span>
+          <input
+            type="date"
+            value={draft.date}
+            max={todayKey()}
+            onChange={(e) => set({ date: e.target.value })}
+            className="bg-transparent text-right text-base focus:outline-none"
+          />
+        </label>
+
+        <div>
+          <span className="mb-1.5 block text-sm text-muted">Duration</span>
+          <div className="flex gap-2">
+            <label className="flex flex-1 items-center gap-2">
+              <input
+                aria-label="Minutes"
+                inputMode="numeric"
+                value={draft.min}
+                placeholder="0"
+                onChange={(e) => set({ min: e.target.value.replace(/\D/g, '') })}
+                className={inputClass}
+              />
+              <span className="text-sm text-muted">min</span>
+            </label>
+            <label className="flex flex-1 items-center gap-2">
+              <input
+                aria-label="Seconds"
+                inputMode="numeric"
+                value={draft.sec}
+                placeholder="0"
+                onChange={(e) => set({ sec: e.target.value.replace(/\D/g, '').slice(0, 2) })}
+                className={inputClass}
+              />
+              <span className="text-sm text-muted">sec</span>
+            </label>
+          </div>
+        </div>
+
+        {type.fields.map((f) => (
+          <div key={f.key}>
+            <span className="mb-1.5 block text-sm text-muted">{f.label}</span>
+            <label className="flex items-center gap-2">
+              <input
+                aria-label={f.label}
+                inputMode={f.kind === 'number' ? 'decimal' : 'text'}
+                value={draft.fields[f.key] ?? ''}
+                onChange={(e) => setField(f.key, e.target.value)}
+                className={inputClass}
+              />
+              {f.unit && <span className="text-sm text-muted">{f.unit}</span>}
+            </label>
+            {f.suggestions && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {f.suggestions.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setField(f.key, s)}
+                    className={`h-9 rounded-full px-3 text-sm ${
+                      draft.fields[f.key] === s ? 'bg-accent-soft text-accent' : 'bg-surface text-muted'
+                    }`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+
+        {pace && (
+          <p className="rounded-xl bg-surface px-3 py-3 text-sm text-muted">
+            Pace: <span className="font-medium text-fg">{formatPace(pace)} /km</span>
+          </p>
+        )}
+
+        <div>
+          <span className="mb-1.5 block text-sm text-muted">Notes</span>
+          <textarea
+            aria-label="Notes"
+            value={draft.notes}
+            rows={3}
+            onChange={(e) => set({ notes: e.target.value })}
+            className="w-full resize-none rounded-xl border border-line bg-surface-2 px-3 py-2.5 text-base focus:border-accent focus:outline-none"
+          />
+        </div>
+
+        {!isNew && (
+          <button
+            type="button"
+            onClick={() => setConfirmDelete(true)}
+            className="h-12 w-full rounded-2xl text-sm font-medium text-red-400 active:bg-surface"
+          >
+            Delete activity
+          </button>
+        )}
+      </div>
+
+      <div
+        className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-bg/90 backdrop-blur-md"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
+        <div className="mx-auto max-w-md px-5 py-3">
+          <button
+            type="button"
+            disabled={!valid}
+            onClick={save}
+            className="h-14 w-full rounded-2xl bg-accent text-base font-semibold text-accent-fg disabled:opacity-40"
+          >
+            Save
+          </button>
+          {!valid && durationSec === 0 && <p className="mt-1 text-center text-xs text-muted">Enter the duration to save.</p>}
+        </div>
+      </div>
+
+      <Sheet open={confirmDelete} title="Delete this activity?" onClose={() => setConfirmDelete(false)}>
+        <div className="grid gap-2">
+          <button
+            type="button"
+            onClick={async () => {
+              leaving.current = true;
+              await deleteActivity(id!);
+              goBack();
+            }}
+            className="h-12 rounded-xl bg-surface-2 font-medium text-red-400"
+          >
+            Delete
+          </button>
+          <button type="button" onClick={() => setConfirmDelete(false)} className="h-12 rounded-xl font-medium text-muted">
+            Cancel
+          </button>
+        </div>
+      </Sheet>
+
+      <Sheet open={blocker.state === 'blocked'} title="Leave without saving?" onClose={() => blocker.reset?.()}>
+        <div className="grid gap-2">
+          {valid && (
+            <button
+              type="button"
+              onClick={async () => {
+                await persist();
+                blocker.proceed?.();
+              }}
+              className="h-12 rounded-xl bg-accent font-semibold text-accent-fg"
+            >
+              Save
+            </button>
+          )}
+          <button type="button" onClick={() => blocker.proceed?.()} className="h-12 rounded-xl bg-surface-2 font-medium text-red-400">
+            Discard
+          </button>
+          <button type="button" onClick={() => blocker.reset?.()} className="h-12 rounded-xl font-medium text-muted">
+            Keep editing
+          </button>
+        </div>
+      </Sheet>
+    </div>
+  );
+}

@@ -5,7 +5,10 @@ import { format, isSameMonth, parseISO } from 'date-fns';
 import { db } from '../db/db';
 import { todayKey } from '../domain/dates';
 import { formatResult } from '../domain/session';
+import { activitySummary } from '../domain/activities';
+import { currentWeight } from '../domain/weight';
 import {
+  activityCountByDate,
   calendarWeeks,
   countByDate,
   countedSessions,
@@ -16,7 +19,7 @@ import {
 } from '../domain/progress';
 import type { Exercise, WorkoutTemplate } from '../domain/types';
 import { ExerciseLineChart, TrainingCalendar, WeeklyBars } from '../components/charts';
-import { PageHeader, SectionTitle } from '../components/ui';
+import { LinkRow, PageHeader, SectionTitle } from '../components/ui';
 import { ChevronIcon } from '../components/icons';
 
 function Stat({ label, value }: { label: string; value: number | string }) {
@@ -35,29 +38,41 @@ export function ProgressScreen() {
   const navigate = useNavigate();
   const today = todayKey();
   const data = useLiveQuery(async () => {
-    const [sessions, templates, exercises] = await Promise.all([
+    const [sessions, templates, exercises, activities, weights] = await Promise.all([
       db.sessions.toArray(),
       db.templates.toArray(),
       db.exercises.toArray(),
+      db.activities.toArray(),
+      db.weights.toArray(),
     ]);
-    return { sessions: countedSessions(sessions), templates, exercises };
+    return {
+      sessions: countedSessions(sessions),
+      templates,
+      exercises,
+      activities: activities.filter((a) => !a.deletedAt),
+      weight: currentWeight(weights),
+    };
   });
   if (!data) return null;
 
-  const { sessions, templates, exercises } = data;
+  const { sessions, templates, exercises, activities, weight } = data;
   const templateById = new Map<string, WorkoutTemplate>(templates.map((t) => [t.id, t]));
   const byDate = countByDate(sessions);
+  const activitiesByDate = activityCountByDate(activities);
   const thisWeekStart = weekStartOf(today);
   const thisWeek = sessions.filter((s) => s.date >= thisWeekStart && s.date <= today).length;
   const thisMonth = sessions.filter((s) => isSameMonth(parseISO(s.date), parseISO(today))).length;
 
   const describe = (date: string) => {
-    const names = sessions
-      .filter((s) => s.date === date)
-      .map((s) => {
-        const t = templateById.get(s.templateId);
-        return t ? `Workout ${t.code} · ${t.name}` : 'Workout';
-      });
+    const names = [
+      ...sessions
+        .filter((s) => s.date === date)
+        .map((s) => {
+          const t = templateById.get(s.templateId);
+          return t ? `Workout ${t.code} · ${t.name}` : 'Workout';
+        }),
+      ...activities.filter((a) => a.date === date).map((a) => activitySummary(a).title),
+    ];
     return names.length ? names.join(', ') : null;
   };
 
@@ -84,14 +99,20 @@ export function ProgressScreen() {
         <p className="mt-6 text-muted">Finish a workout and your progress shows up here.</p>
       )}
 
+      <SectionTitle>Body weight</SectionTitle>
+      <LinkRow onClick={() => navigate('/weight')} detail={weight !== null ? `${weight} kg` : 'Not logged yet'}>
+        <span className="block font-medium">Weight chart</span>
+        <span className="block text-xs text-muted">Average of your last 3 entries</span>
+      </LinkRow>
+
       <SectionTitle>Calendar</SectionTitle>
       <div className="rounded-2xl bg-surface p-4">
-        <TrainingCalendar weeks={calendarWeeks(byDate, today)} today={today} describe={describe} />
+        <TrainingCalendar weeks={calendarWeeks(byDate, today, 17, activitiesByDate)} today={today} describe={describe} />
       </div>
 
-      <SectionTitle>Workouts per week</SectionTitle>
+      <SectionTitle>{activities.length ? 'Per week' : 'Workouts per week'}</SectionTitle>
       <div className="rounded-2xl bg-surface p-4">
-        <WeeklyBars weeks={weeklyCounts(byDate, today)} />
+        <WeeklyBars weeks={weeklyCounts(byDate, today, 12, activitiesByDate)} />
       </div>
 
       {tracked.length > 0 && (

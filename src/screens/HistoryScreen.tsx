@@ -4,7 +4,8 @@ import { format, isSameMonth, parseISO } from 'date-fns';
 import { db } from '../db/db';
 import { loggedSetCount } from '../domain/session';
 import { sessionCountsAsDone } from '../domain/rotation';
-import type { Session, WorkoutTemplate } from '../domain/types';
+import { activitySummary } from '../domain/activities';
+import type { Activity, Session, WorkoutTemplate } from '../domain/types';
 import { ChevronIcon } from '../components/icons';
 
 function minutes(s: Session): number | null {
@@ -16,8 +17,13 @@ function minutes(s: Session): number | null {
 export function HistoryScreen() {
   const navigate = useNavigate();
   const data = useLiveQuery(async () => {
-    const [sessions, templates] = await Promise.all([db.sessions.toArray(), db.templates.toArray()]);
+    const [sessions, templates, activities] = await Promise.all([
+      db.sessions.toArray(),
+      db.templates.toArray(),
+      db.activities.toArray(),
+    ]);
     return {
+      activities: activities.filter((a) => !a.deletedAt),
       sessions: sessions
         .filter((s) => !s.deletedAt && (s.status === 'in_progress' || sessionCountsAsDone(s)))
         .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1)),
@@ -26,23 +32,31 @@ export function HistoryScreen() {
   });
   if (!data) return null;
 
-  const { sessions, templateById } = data;
-  const groups: { month: string; items: Session[] }[] = [];
-  for (const s of sessions) {
-    const month = format(parseISO(s.date), 'MMMM yyyy');
+  const { sessions, templateById, activities } = data;
+  type Item = { kind: 'session'; s: Session; key: string } | { kind: 'activity'; a: Activity; key: string };
+  // Newest first: by date, then by time of day (activities by when they were logged).
+  const items: Item[] = [
+    ...sessions.map((s) => ({ kind: 'session' as const, s, key: s.date + s.startedAt })),
+    ...activities.map((a) => ({ kind: 'activity' as const, a, key: a.date + a.createdAt })),
+  ].sort((x, y) => (x.key < y.key ? 1 : -1));
+  const groups: { month: string; items: Item[] }[] = [];
+  for (const it of items) {
+    const month = format(parseISO(it.kind === 'session' ? it.s.date : it.a.date), 'MMMM yyyy');
     if (groups.at(-1)?.month !== month) groups.push({ month, items: [] });
-    groups.at(-1)!.items.push(s);
+    groups.at(-1)!.items.push(it);
   }
   const thisMonth = sessions.filter((s) => isSameMonth(parseISO(s.date), new Date())).length;
+  const thisMonthActivities = activities.filter((a) => isSameMonth(parseISO(a.date), new Date())).length;
 
   return (
     <div className="animate-rise-in">
       <h1 className="text-3xl font-semibold tracking-tight">History</h1>
-      {sessions.length === 0 ? (
-        <p className="mt-6 text-muted">No workouts yet. Finished workouts show up here.</p>
+      {items.length === 0 ? (
+        <p className="mt-6 text-muted">No workouts yet. Finished workouts and activities show up here.</p>
       ) : (
         <p className="mt-1 text-muted">
-          {thisMonth} workout{thisMonth === 1 ? '' : 's'} this month · {sessions.length} in total
+          This month: {thisMonth} workout{thisMonth === 1 ? '' : 's'}
+          {thisMonthActivities > 0 && ` · ${thisMonthActivities} activit${thisMonthActivities === 1 ? 'y' : 'ies'}`}
         </p>
       )}
 
@@ -50,7 +64,34 @@ export function HistoryScreen() {
         <section key={g.month} className="mt-8">
           <h2 className="mb-3 text-xs font-semibold tracking-widest text-muted uppercase">{g.month}</h2>
           <ul className="space-y-2">
-            {g.items.map((s) => {
+            {g.items.map((it) => {
+              if (it.kind === 'activity') {
+                const a = it.a;
+                const sum = activitySummary(a);
+                return (
+                  <li key={a.id}>
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/activity/${a.id}`)}
+                      className="flex w-full items-center gap-4 rounded-2xl bg-surface px-4 py-3 text-left active:bg-surface-2"
+                    >
+                      <span className="w-10 shrink-0 text-center">
+                        <span className="block text-xs text-muted uppercase">{format(parseISO(a.date), 'EEE')}</span>
+                        <span className="block text-xl font-semibold tabular-nums">{format(parseISO(a.date), 'd')}</span>
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-2 font-medium">
+                          <span className="h-2 w-2 shrink-0 rounded-full bg-activity" />
+                          {sum.title}
+                        </span>
+                        <span className="block truncate text-sm text-muted">{sum.details}</span>
+                      </span>
+                      <ChevronIcon width={18} height={18} className="shrink-0 -rotate-90 text-muted" />
+                    </button>
+                  </li>
+                );
+              }
+              const s = it.s;
               const t = templateById.get(s.templateId);
               const mins = minutes(s);
               const details = [

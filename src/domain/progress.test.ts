@@ -39,11 +39,11 @@ describe('weeks and calendar', () => {
       session('2026-12-15', [ex('a', [null], [5])]),
       session('2026-12-16', [ex('a', [5], [5])], { deletedAt: '2026-12-16T09:00:00.000Z' }),
     ]);
-    const weeks = weeklyCounts(byDate, '2026-12-19', 3);
+    const weeks = weeklyCounts(byDate, '2026-12-19', 3, new Map([['2026-12-18', 1]]));
     expect(weeks).toEqual([
-      { weekStart: '2026-11-29', count: 0 },
-      { weekStart: '2026-12-06', count: 1 },
-      { weekStart: '2026-12-13', count: 2 },
+      { weekStart: '2026-11-29', count: 0, activities: 0 },
+      { weekStart: '2026-12-06', count: 1, activities: 0 },
+      { weekStart: '2026-12-13', count: 2, activities: 1 },
     ]);
   });
 
@@ -51,7 +51,7 @@ describe('weeks and calendar', () => {
     const grid = calendarWeeks(new Map([['2026-12-15', 1]]), '2026-12-16', 2);
     expect(grid).toHaveLength(2);
     expect(grid[0][0].date).toBe('2026-12-06');
-    expect(grid[1][2]).toEqual({ date: '2026-12-15', count: 1, future: false });
+    expect(grid[1][2]).toEqual({ date: '2026-12-15', count: 1, activities: 0, future: false });
     expect(grid[1][6].future).toBe(true);
   });
 });

@@ -1,4 +1,9 @@
 import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db/db';
+import { ACTIVITY_TYPES, activitySummary } from '../domain/activities';
+import { weightId } from '../domain/weight';
+import { WeightSheet } from './WeightScreen';
 import { useNavigate } from 'react-router';
 import { format } from 'date-fns';
 import { useTodayData } from '../hooks/useAppData';
@@ -25,6 +30,16 @@ export function TodayScreen() {
   const [trainAnyway, setTrainAnyway] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [pickActivity, setPickActivity] = useState(false);
+  const [logWeight, setLogWeight] = useState(false);
+  const extras = useLiveQuery(async () => {
+    const today = todayKey();
+    const [activities, weight] = await Promise.all([
+      db.activities.where('date').equals(today).toArray(),
+      db.weights.get(weightId(today)),
+    ]);
+    return { activities: activities.filter((a) => !a.deletedAt), weight: weight && !weight.deletedAt ? weight : null };
+  });
 
   if (data === undefined) return null; // loading (a few ms)
   if (data === null) return <p className="p-6 text-muted">Setting things up…</p>;
@@ -168,6 +183,72 @@ export function TodayScreen() {
     <div className="animate-rise-in">
       <p className="text-sm text-muted">{format(new Date(), 'EEEE, d MMMM')}</p>
       {body}
+
+      <section className="mt-10">
+        <h2 className="mb-3 text-xs font-semibold tracking-widest text-muted uppercase">Also today</h2>
+        {extras && (extras.activities.length > 0 || extras.weight) && (
+          <ul className="mb-2 space-y-2">
+            {extras.activities.map((a) => {
+              const sum = activitySummary(a);
+              return (
+                <li key={a.id}>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/activity/${a.id}`)}
+                    className="flex min-h-14 w-full items-center gap-3 rounded-2xl bg-surface px-4 py-2 text-left active:bg-surface-2"
+                  >
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-activity" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{sum.title}</span>
+                      <span className="block truncate text-sm text-muted">{sum.details}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+            {extras.weight && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => navigate('/weight')}
+                  className="flex h-14 w-full items-center justify-between rounded-2xl bg-surface px-4 text-left active:bg-surface-2"
+                >
+                  <span className="font-medium">Weight</span>
+                  <span className="text-muted tabular-nums">{extras.weight.kg} kg</span>
+                </button>
+              </li>
+            )}
+          </ul>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setPickActivity(true)} className="h-12 rounded-2xl bg-surface text-sm font-medium active:bg-surface-2">
+            + Activity
+          </button>
+          <button type="button" onClick={() => setLogWeight(true)} className="h-12 rounded-2xl bg-surface text-sm font-medium active:bg-surface-2">
+            + Weight
+          </button>
+        </div>
+      </section>
+
+      <Sheet open={pickActivity} title="Log an activity" onClose={() => setPickActivity(false)}>
+        <ul className="space-y-2">
+          {ACTIVITY_TYPES.map((t) => (
+            <li key={t.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  setPickActivity(false);
+                  navigate(`/activity/new?type=${t.id}`);
+                }}
+                className="flex h-14 w-full items-center rounded-2xl bg-surface-2 px-4 text-left font-medium active:bg-line"
+              >
+                {t.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+      <WeightSheet open={logWeight} onClose={() => setLogWeight(false)} />
 
       <Sheet open={switching} title="Choose today's workout" onClose={() => setSwitching(false)}>
         <ul className="space-y-2">

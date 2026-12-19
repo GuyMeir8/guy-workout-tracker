@@ -35,7 +35,8 @@ export function WeeklyBars({ weeks }: { weeks: WeekCount[] }) {
   const top = 8;
   const bottom = 20;
   const left = 18;
-  const max = Math.max(4, Math.ceil(Math.max(...weeks.map((w) => w.count)) / 2) * 2);
+  const max = Math.max(4, Math.ceil(Math.max(...weeks.map((w) => w.count + w.activities)) / 2) * 2);
+  const anyActivities = weeks.some((w) => w.activities > 0);
   const plotH = H - top - bottom;
   const slot = width > 0 ? (width - left) / weeks.length : 0;
   const barW = Math.max(4, Math.min(22, slot - 6));
@@ -45,6 +46,7 @@ export function WeeklyBars({ weeks }: { weeks: WeekCount[] }) {
 
   return (
     <div ref={ref}>
+      {anyActivities && <Legend />}
       {width > 0 && (
         <svg width={width} height={H} role="img" aria-label="Workouts per week, last 12 weeks" className="block">
           {ticks.map((t) => (
@@ -57,18 +59,27 @@ export function WeeklyBars({ weeks }: { weeks: WeekCount[] }) {
           ))}
           {weeks.map((wk, i) => {
             const cx = left + slot * i + slot / 2;
-            const h = Math.max(0, y(0) - y(wk.count));
+            const hW = Math.max(0, y(0) - y(wk.count));
+            const hA = Math.max(0, y(0) - y(wk.activities));
+            const gap = hW > 0 && hA > 0 ? 2 : 0;
             const showDate = i === 0 || i === weeks.length - 1 || i === Math.floor(weeks.length / 2);
             return (
               <g key={wk.weekStart} onClick={() => setSel(i)} className="cursor-pointer">
                 <rect x={cx - slot / 2} y={0} width={slot} height={H} fill="transparent" />
-                {h > 0 && (
-                  <path
-                    d={roundedTopBar(cx - barW / 2, y(wk.count), barW, h, 4)}
-                    fill="var(--accent)"
-                    opacity={i === sel ? 1 : 0.55}
-                  />
-                )}
+                <g opacity={i === sel ? 1 : 0.6}>
+                  {hW > 0 &&
+                    (hA > 0 ? (
+                      <rect x={cx - barW / 2} y={y(wk.count)} width={barW} height={hW} fill="var(--chart-workout)" />
+                    ) : (
+                      <path d={roundedTopBar(cx - barW / 2, y(wk.count), barW, hW, 4)} fill="var(--chart-workout)" />
+                    ))}
+                  {hA > 0 && (
+                    <path
+                      d={roundedTopBar(cx - barW / 2, y(wk.count) - hA, barW, hA - gap, 4)}
+                      fill="var(--chart-activity)"
+                    />
+                  )}
+                </g>
                 {showDate && (
                   <text
                     x={i === 0 ? cx - slot / 2 : i === weeks.length - 1 ? cx + slot / 2 : cx}
@@ -90,9 +101,23 @@ export function WeeklyBars({ weeks }: { weeks: WeekCount[] }) {
           {sel === weeks.length - 1 ? 'This week' : `Week of ${format(parseISO(w.weekStart), 'MMM d')}`}:{' '}
           <b>
             {w.count} workout{w.count === 1 ? '' : 's'}
+            {w.activities > 0 && `, ${w.activities} activit${w.activities === 1 ? 'y' : 'ies'}`}
           </b>
         </Readout>
       )}
+    </div>
+  );
+}
+
+function Legend() {
+  return (
+    <div className="mb-2 flex gap-4 text-xs text-muted">
+      <span className="flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-[2px] bg-workout" /> Workouts
+      </span>
+      <span className="flex items-center gap-1.5">
+        <span className="h-2.5 w-2.5 rounded-[2px] bg-activity" /> Activities
+      </span>
     </div>
   );
 }
@@ -149,10 +174,15 @@ export function TrainingCalendar({
                     key={d.date}
                     type="button"
                     disabled={d.future}
-                    aria-label={`${fmtDay(d.date)}${d.count ? ', trained' : ''}`}
+                    aria-label={`${fmtDay(d.date)}${d.count ? ', workout' : ''}${d.activities ? ', activity' : ''}`}
                     onClick={() => setSel(d.date)}
+                    style={
+                      d.count && d.activities
+                        ? { background: 'linear-gradient(135deg, var(--chart-workout) 50%, var(--chart-activity) 50%)' }
+                        : undefined
+                    }
                     className={`aspect-square w-full rounded-[3px] ${
-                      d.future ? 'invisible' : d.count ? 'bg-accent' : 'bg-surface-2'
+                      d.future ? 'invisible' : d.count ? 'bg-workout' : d.activities ? 'bg-activity' : 'bg-surface-2'
                     } ${d.date === sel ? 'ring-2 ring-fg ring-offset-1 ring-offset-bg' : d.date === today ? 'ring-1 ring-muted' : ''}`}
                   />
                 ))}
@@ -163,10 +193,15 @@ export function TrainingCalendar({
       </div>
       <div className="mt-2 flex items-center justify-between gap-3">
         <Readout>
-          {fmtDay(sel)}: {done ? <b>{done}</b> : sel === today ? 'nothing yet' : 'no workout'}
+          {fmtDay(sel)}: {done ? <b>{done}</b> : sel === today ? 'nothing yet' : 'nothing logged'}
         </Readout>
-        <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
-          <span className="h-2.5 w-2.5 rounded-[2px] bg-accent" /> Trained
+        <span className="flex shrink-0 flex-col gap-1 text-xs text-muted">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-[2px] bg-workout" /> Workout
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-[2px] bg-activity" /> Activity
+          </span>
         </span>
       </div>
     </div>
@@ -278,6 +313,98 @@ export function ExerciseLineChart({
               strokeWidth={2}
             />
           ))}
+        </svg>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Body weight
+// ---------------------------------------------------------------------------
+
+export function WeightChart({
+  points,
+  selected,
+  onSelect,
+}: {
+  points: { date: string; kg: number; avg: number }[];
+  selected: number;
+  onSelect: (i: number) => void;
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const H = 200;
+  const top = 12;
+  const bottom = 22;
+  const left = 34;
+  const right = 10;
+  const all = points.flatMap((p) => [p.kg, p.avg]);
+  const lo = Math.floor(Math.min(...all) - 0.5);
+  const hi = Math.ceil(Math.max(...all) + 0.5);
+  const plotW = Math.max(1, width - left - right);
+  const plotH = H - top - bottom;
+  // Position by date, so gaps between weigh-ins show as gaps.
+  const t0 = Date.parse(points[0].date);
+  const span = Math.max(1, Date.parse(points.at(-1)!.date) - t0);
+  const x = (i: number) => (points.length === 1 ? left + plotW / 2 : left + ((Date.parse(points[i].date) - t0) / span) * plotW);
+  const y = (v: number) => top + plotH - ((v - lo) / (hi - lo)) * plotH;
+  const mid = Math.round(((lo + hi) / 2) * 10) / 10;
+  const ticks = [lo, mid, hi];
+  const avgLine = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.avg)}`).join('');
+
+  const pick = (clientX: number, el: SVGSVGElement) => {
+    const px = clientX - el.getBoundingClientRect().left;
+    let best = 0;
+    for (let i = 1; i < points.length; i++) if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i;
+    onSelect(best);
+  };
+
+  return (
+    <div ref={ref}>
+      <div className="mb-2 flex gap-4 text-xs text-muted">
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-muted" /> Daily
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="h-0.5 w-4 rounded bg-accent" /> 7-day average
+        </span>
+      </div>
+      {width > 0 && (
+        <svg
+          width={width}
+          height={H}
+          role="img"
+          aria-label="Body weight over time"
+          className="block touch-pan-y"
+          onPointerDown={(e) => pick(e.clientX, e.currentTarget)}
+          onPointerMove={(e) => e.buttons && pick(e.clientX, e.currentTarget)}
+        >
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={left} x2={width - right} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeWidth={1} />
+              <text x={left - 6} y={y(t) + 4} fontSize={11} fill="var(--muted)" textAnchor="end" className="tabular-nums">
+                {t}
+              </text>
+            </g>
+          ))}
+          {(points.length > 1 ? [0, points.length - 1] : [0]).map((i) => (
+            <text
+              key={i}
+              x={x(i)}
+              y={H - 4}
+              fontSize={11}
+              fill="var(--muted)"
+              textAnchor={points.length === 1 ? 'middle' : i === 0 ? 'start' : 'end'}
+            >
+              {format(parseISO(points[i].date), 'MMM d')}
+            </text>
+          ))}
+          <line x1={x(selected)} x2={x(selected)} y1={top} y2={top + plotH} stroke="var(--muted)" strokeWidth={1} opacity={0.5} />
+          {points.map((p, i) => (
+            <circle key={p.date} cx={x(i)} cy={y(p.kg)} r={i === selected ? 4.5 : 2.5} fill="var(--muted)" opacity={i === selected ? 1 : 0.7} />
+          ))}
+          <path d={avgLine} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinejoin="round" />
+          <circle cx={x(selected)} cy={y(points[selected].avg)} r={4} fill="var(--accent)" stroke="var(--bg)" strokeWidth={2} />
         </svg>
       )}
     </div>
