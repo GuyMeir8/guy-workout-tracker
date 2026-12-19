@@ -209,7 +209,7 @@ export function ActivityScreen() {
         fallback="/history"
       />
 
-      {isNew && (
+      {isNew && !params.get('type') && (
         <div className="mt-5 flex flex-wrap gap-2">
           {allActivityTypes().map((t) => {
             const on = draft.typeId === t.id;
