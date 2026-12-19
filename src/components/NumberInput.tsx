@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { Delete } from 'lucide-react';
+import { ChevronRight, Delete } from 'lucide-react';
 import { applyPadKey, padKeyFromKeyboard, type PadKey, type PadOptions } from '../domain/numpad';
 
 /*
@@ -11,9 +11,12 @@ import { applyPadKey, padKeyFromKeyboard, type PadKey, type PadOptions } from '.
  */
 
 let active: string | null = null;
+/** Whether a pad was already open when the current one appeared (Next): then it doesn't slide in again. */
+let padWasOpen = false;
 const listeners = new Set<() => void>();
 function setActive(id: string | null) {
   if (active === id) return;
+  padWasOpen = active !== null;
   active = id;
   listeners.forEach((l) => l());
 }
@@ -83,12 +86,17 @@ export function NumberInput({
       // Keep the box visible above the pad.
       setTimeout(() => ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 50);
     }
-    if (!isActive && wasActive.current) latest.current.onCommit?.();
+    if (!isActive && wasActive.current) {
+      // Drop browser focus too, or the box keeps its highlighted outline.
+      ref.current?.blur();
+      latest.current.onCommit?.();
+    }
     wasActive.current = isActive;
   }, [isActive]);
 
   const press = (key: PadKey) => {
     const l = latest.current;
+    navigator.vibrate?.(8);
     const v = applyPadKey(l.value, key, l.fresh, l.pad);
     // Update the copy now too, so fast typing (before the next render) builds on it.
     l.value = v;
@@ -144,23 +152,26 @@ export function NumberInput({
         </span>
         {isActive && <span className="ml-px inline-block h-[1.1em] w-0.5 animate-pulse bg-accent" />}
       </button>
-      {isActive && <NumberPad decimal={!!pad.decimal} actionLabel={next ? 'Next' : 'Done'} onKey={press} onAction={action} />}
+      {isActive && <NumberPad label={label} decimal={!!pad.decimal} actionLabel={next ? 'Next' : 'Done'} onKey={press} onAction={action} />}
     </>
   );
 }
 
 function NumberPad({
+  label,
   decimal,
   actionLabel,
   onKey,
   onAction,
 }: {
+  label: string;
   decimal: boolean;
   actionLabel: string;
   onKey: (k: PadKey) => void;
   onAction: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [slideIn] = useState(() => !padWasOpen);
 
   // Lift the page and any open sheet by the pad's height.
   useLayoutEffect(() => {
@@ -188,7 +199,7 @@ function NumberPad({
     return () => document.removeEventListener('pointerdown', onDown, true);
   }, []);
 
-  const key = 'h-14 rounded-2xl bg-surface-2 text-2xl font-medium tabular-nums active:bg-line select-none';
+  const key = 'pad-key h-[3.25rem] rounded-[10px] text-[1.625rem] leading-none text-fg tabular-nums';
   const digit = (d: PadKey) => (
     <button key={d} type="button" onClick={() => onKey(d)} className={key}>
       {d}
@@ -200,33 +211,37 @@ function NumberPad({
       ref={ref}
       role="group"
       aria-label="Number pad"
-      className="animate-sheet-in fixed inset-x-0 bottom-0 z-50 border-t border-edge bg-surface"
-      style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.5rem)' }}
+      className={`fixed inset-x-0 bottom-0 z-50 shadow-[0_-8px_24px_rgb(0_0_0/0.25)] ${slideIn ? 'animate-sheet-in' : ''}`}
+      style={{ background: 'var(--pad-bg)', paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.375rem)' }}
       onPointerDown={(e) => e.preventDefault()}
     >
-      <div className="mx-auto grid max-w-md grid-cols-4 gap-2 px-3 pt-2">
-        {(['1', '2', '3'] as PadKey[]).map(digit)}
-        <button type="button" aria-label="Delete" onClick={() => onKey('back')} className={`${key} grid place-items-center text-muted`}>
-          <Delete size={26} />
-        </button>
-        {(['4', '5', '6'] as PadKey[]).map(digit)}
-        <button
-          type="button"
-          onClick={onAction}
-          className="row-span-3 rounded-2xl bg-accent text-lg font-semibold text-accent-fg select-none active:opacity-90"
-        >
-          {actionLabel}
-        </button>
-        {(['7', '8', '9'] as PadKey[]).map(digit)}
-        {decimal ? (
-          <button type="button" aria-label="Decimal point" onClick={() => onKey('.')} className={key}>
-            .
+      <div className="mx-auto max-w-md">
+        {/* Toolbar, like the bar above a phone keyboard. */}
+        <div className="flex h-11 items-center justify-between pl-4 pr-1.5">
+          <span className="truncate text-sm text-muted">{label}</span>
+          <button
+            type="button"
+            onClick={onAction}
+            className="flex h-9 items-center gap-0.5 rounded-full px-3 text-[0.9375rem] font-semibold text-accent select-none active:bg-accent-soft"
+          >
+            {actionLabel}
+            {actionLabel === 'Next' && <ChevronRight size={18} strokeWidth={2.5} />}
           </button>
-        ) : (
-          <span />
-        )}
-        {digit('0')}
-        <span />
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 px-1.5">
+          {(['1', '2', '3', '4', '5', '6', '7', '8', '9'] as PadKey[]).map(digit)}
+          {decimal ? (
+            <button type="button" aria-label="Decimal point" onClick={() => onKey('.')} className={`${key} pad-fn`}>
+              .
+            </button>
+          ) : (
+            <span />
+          )}
+          {digit('0')}
+          <button type="button" aria-label="Delete" onClick={() => onKey('back')} className={`${key} pad-fn grid place-items-center`}>
+            <Delete size={24} strokeWidth={1.75} />
+          </button>
+        </div>
       </div>
     </div>,
     document.body,

@@ -17,6 +17,12 @@
   /* Chart series (validated together for colour-blind separation). */
   --chart-workout: #10b981;
   --chart-activity: #3b82f6;
+  /* In-app number pad, styled like a phone keyboard. */
+  --pad-bg: #1c1c22;
+  --pad-key: #33333d;
+  --pad-key-down: #4a4a56;
+  --pad-fn: #26262e;
+  --pad-shadow: rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }
 
@@ -33,6 +39,11 @@
   --accent-soft: rgb(5 150 105 / 0.1);
   --chart-workout: #059669;
   --chart-activity: #3b82f6;
+  --pad-bg: #dcdce2;
+  --pad-key: #ffffff;
+  --pad-key-down: #c9c9d1;
+  --pad-fn: #c4c4cd;
+  --pad-shadow: rgb(0 0 0 / 0.18);
   color-scheme: light;
 }
 
@@ -138,4 +149,20 @@ button {
   .bg-accent-soft {
     border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
   }
+}
+
+/* Number pad keys: flat, rounded, with a hairline shadow like a phone keyboard. */
+.pad-key {
+  background: var(--pad-key);
+  box-shadow: 0 1px 0 var(--pad-shadow);
+  transition: background-color 80ms;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+.pad-key.pad-fn {
+  background: var(--pad-fn);
+}
+.pad-key:active {
+  background: var(--pad-key-down);
 }
