@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from "react";
 
 interface NotesFieldProps {
   value: string;
@@ -11,14 +11,20 @@ interface NotesFieldProps {
  * Text area that keeps typing local and saves shortly after you stop
  * (and when you leave the field), so the cursor never jumps.
  */
-export function NotesField({ value, onSave, placeholder, label }: NotesFieldProps) {
+export function NotesField({
+  value,
+  onSave,
+  placeholder,
+  label,
+}: NotesFieldProps) {
   const [text, setText] = useState(value);
   const timer = useRef<number | undefined>(undefined);
   const latest = useRef(value);
 
   // Pick up changes made elsewhere while not editing.
   useEffect(() => {
-    if (document.activeElement?.getAttribute('aria-label') !== label) setText(value);
+    if (document.activeElement?.getAttribute("aria-label") !== label)
+      setText(value);
   }, [value, label]);
 
   const save = (v: string) => {
@@ -38,6 +44,7 @@ export function NotesField({ value, onSave, placeholder, label }: NotesFieldProp
 
   return (
     <textarea
+      autoComplete="off"
       aria-label={label}
       value={text}
       placeholder={placeholder}

@@ -1,11 +1,11 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { format, isSameMonth, parseISO } from 'date-fns';
-import { db } from '../db/db';
-import { updateSettings, useSettings } from '../hooks/useAppData';
-import { todayKey } from '../domain/dates';
-import { formatKm, formatPace } from '../domain/activities';
+import { useState } from "react";
+import { useNavigate } from "react-router";
+import { useLiveQuery } from "dexie-react-hooks";
+import { format, isSameMonth, parseISO } from "date-fns";
+import { db } from "../db/db";
+import { updateSettings, useSettings } from "../hooks/useAppData";
+import { todayKey } from "../domain/dates";
+import { formatKm, formatPace } from "../domain/activities";
 import {
   DEFAULT_RUN_DISTANCES,
   DISTANCE_TOLERANCE,
@@ -14,15 +14,15 @@ import {
   longestSince,
   runsOf,
   timesForDistance,
-} from '../domain/running';
-import type { DateKey, Settings } from '../domain/types';
-import { ExerciseLineChart } from '../components/charts';
-import { Sheet } from '../components/Sheet';
-import { PageHeader, SectionTitle } from '../components/ui';
-import { ChevronIcon } from '../components/icons';
+} from "../domain/running";
+import type { DateKey, Settings } from "../domain/types";
+import { ExerciseLineChart } from "../components/charts";
+import { Sheet } from "../components/Sheet";
+import { PageHeader, SectionTitle } from "../components/ui";
+import { ChevronIcon } from "../components/icons";
 
-const fmtDate = (d: string) => format(parseISO(d), 'EEE, MMM d');
-const fmtLongDate = (d: string) => format(parseISO(d), 'MMM d, yyyy');
+const fmtDate = (d: string) => format(parseISO(d), "EEE, MMM d");
+const fmtLongDate = (d: string) => format(parseISO(d), "MMM d, yyyy");
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
@@ -54,27 +54,43 @@ export function RunningScreen() {
   if (!activities || !settings) return null;
 
   const cfg = runningSettings(settings);
-  const save = (patch: Partial<typeof cfg>) => updateSettings({ running: { ...cfg, ...patch } });
+  const save = (patch: Partial<typeof cfg>) =>
+    updateSettings({ running: { ...cfg, ...patch } });
   const runs = runsOf(activities);
   const today = todayKey();
-  const month = runs.filter((r) => isSameMonth(parseISO(r.date), parseISO(today)));
+  const month = runs.filter((r) =>
+    isSameMonth(parseISO(r.date), parseISO(today)),
+  );
   const sumKm = (rs: typeof runs) => formatKm(rs.reduce((s, r) => s + r.km, 0));
 
   const options = distanceOptions(runs, cfg.distances);
-  const has = (d: number | null | undefined): d is number => d != null && options.some((o) => o.km === d);
+  const has = (d: number | null | undefined): d is number =>
+    d != null && options.some((o) => o.km === d);
   // The distance picked here, else the one picked last time, else the latest run's distance.
   const latest = runs.at(-1);
-  const latestOption = latest ? options.find((o) => timesForDistance([latest], o.km).length) : undefined;
-  const km = has(distance) ? distance : has(cfg.selected) ? cfg.selected : (latestOption?.km ?? options[0]?.km);
+  const latestOption = latest
+    ? options.find((o) => timesForDistance([latest], o.km).length)
+    : undefined;
+  const km = has(distance)
+    ? distance
+    : has(cfg.selected)
+      ? cfg.selected
+      : (latestOption?.km ?? options[0]?.km);
   const times = km ? timesForDistance(runs, km) : [];
-  const tSel = selTime !== null && selTime < times.length ? selTime : times.length - 1;
+  const tSel =
+    selTime !== null && selTime < times.length ? selTime : times.length - 1;
   const t = times[tSel];
-  const fastest = times.length ? times.reduce((a, b) => (b.sec < a.sec ? b : a)) : null;
+  const fastest = times.length
+    ? times.reduce((a, b) => (b.sec < a.sec ? b : a))
+    : null;
 
   const longest = longestSince(runs, cfg.longestSince);
-  const lSel = selLong !== null && selLong < longest.length ? selLong : longest.length - 1;
+  const lSel =
+    selLong !== null && selLong < longest.length ? selLong : longest.length - 1;
   const l = longest[lSel];
-  const top = longest.length ? longest.reduce((a, b) => (b.run.km > a.run.km ? b : a)) : null;
+  const top = longest.length
+    ? longest.reduce((a, b) => (b.run.km > a.run.km ? b : a))
+    : null;
 
   return (
     <div className="pb-12">
@@ -84,7 +100,7 @@ export function RunningScreen() {
         action={
           <button
             type="button"
-            onClick={() => navigate('/activity/new?type=run')}
+            onClick={() => navigate("/activity/new?type=run")}
             className="h-10 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-fg"
           >
             + Run
@@ -100,7 +116,8 @@ export function RunningScreen() {
 
       {runs.length === 0 && (
         <p className="mt-6 text-muted">
-          No runs with a distance yet. Log one with “+ Run” (or “+ Activity” on Today) and enter the distance.
+          No runs with a distance yet. Log one with “+ Run” (or “+ Activity” on
+          Today) and enter the distance.
         </p>
       )}
 
@@ -118,11 +135,17 @@ export function RunningScreen() {
               save({ selected: o.km });
             }}
             className={`flex h-10 items-center gap-1.5 rounded-full px-4 text-sm font-medium ${
-              o.km === km ? 'bg-accent-soft text-accent' : 'bg-surface text-muted'
+              o.km === km
+                ? "bg-accent-soft text-accent"
+                : "bg-surface text-muted"
             }`}
           >
             {formatKm(o.km)} km
-            <span className={`text-xs tabular-nums ${o.km === km ? 'text-accent' : 'text-muted'} opacity-80`}>· {o.count}</span>
+            <span
+              className={`text-xs tabular-nums ${o.km === km ? "text-accent" : "text-muted"} opacity-80`}
+            >
+              · {o.count}
+            </span>
           </button>
         ))}
         <button
@@ -138,19 +161,27 @@ export function RunningScreen() {
         <div className="mt-3 rounded-2xl bg-surface p-4">
           {times.length === 0 ? (
             <p className="text-sm text-muted">
-              No runs of about {formatKm(km)} km yet. Runs between {formatKm(km * (1 - DISTANCE_TOLERANCE))} and{' '}
+              No runs of about {formatKm(km)} km yet. Runs between{" "}
+              {formatKm(km * (1 - DISTANCE_TOLERANCE))} and{" "}
               {formatKm(km * (1 + DISTANCE_TOLERANCE))} km count.
             </p>
           ) : (
             <>
               {fastest && (
                 <p className="mb-3 text-sm text-muted">
-                  Best {formatKm(km)} km: <span className="text-2xl font-semibold text-fg tabular-nums">{formatTime(fastest.sec)}</span>{' '}
+                  Best {formatKm(km)} km:{" "}
+                  <span className="text-2xl font-semibold text-fg tabular-nums">
+                    {formatTime(fastest.sec)}
+                  </span>{" "}
                   on {fmtLongDate(fastest.run.date)}
                 </p>
               )}
               <ExerciseLineChart
-                points={times.map((p) => ({ date: p.run.date, value: p.sec, target: p.bestSoFar }))}
+                points={times.map((p) => ({
+                  date: p.run.date,
+                  value: p.sec,
+                  target: p.bestSoFar,
+                }))}
                 unit="time"
                 valueLabel="Time"
                 refLabel="Best so far"
@@ -160,8 +191,9 @@ export function RunningScreen() {
                 onSelect={setSelTime}
               />
               <p className="mt-2 text-sm text-muted">
-                {fmtDate(t.run.date)}: <span className="font-medium text-fg">{formatTime(t.sec)}</span> ·{' '}
-                {formatPace(t.run.sec / t.run.km)} /km
+                {fmtDate(t.run.date)}:{" "}
+                <span className="font-medium text-fg">{formatTime(t.sec)}</span>{" "}
+                · {formatPace(t.run.sec / t.run.km)} /km
                 {t.run.km !== km && (
                   <>
                     <br />
@@ -180,27 +212,38 @@ export function RunningScreen() {
                         onClick={() => navigate(`/activity/${p.run.id}`)}
                         className="flex w-full items-center gap-3 py-2.5 text-left text-sm"
                       >
-                        <span className="w-16 shrink-0 text-muted">{format(parseISO(p.run.date), 'MMM d')}</span>
+                        <span className="w-16 shrink-0 text-muted">
+                          {format(parseISO(p.run.date), "MMM d")}
+                        </span>
                         <span className="min-w-0 flex-1 font-medium tabular-nums">
                           {formatTime(p.sec)}
-                          {p === fastest && <span className="ml-2 text-xs font-semibold text-accent">Best</span>}
+                          {p === fastest && (
+                            <span className="ml-2 text-xs font-semibold text-accent">
+                              Best
+                            </span>
+                          )}
                         </span>
                         {diff !== null && diff !== 0 && (
-                          <span className={`shrink-0 tabular-nums ${diff < 0 ? 'text-accent' : 'text-muted'}`}>
-                            {diff < 0 ? '−' : '+'}
+                          <span
+                            className={`shrink-0 tabular-nums ${diff < 0 ? "text-accent" : "text-muted"}`}
+                          >
+                            {diff < 0 ? "−" : "+"}
                             {formatTime(Math.abs(diff))}
                           </span>
                         )}
-                        <span className="w-20 shrink-0 text-right text-muted tabular-nums">{formatPace(p.run.sec / p.run.km)} /km</span>
+                        <span className="w-20 shrink-0 text-right text-muted tabular-nums">
+                          {formatPace(p.run.sec / p.run.km)} /km
+                        </span>
                       </button>
                     </li>
                   );
                 })}
               </ul>
               <p className="mt-2 text-xs text-muted">
-                Lower is better; − means faster than the run before. Runs of{' '}
-                {formatKm(km * (1 - DISTANCE_TOLERANCE))}–{formatKm(km * (1 + DISTANCE_TOLERANCE))} km count, each adjusted to
-                exactly {formatKm(km)} km from that run's pace.
+                Lower is better; − means faster than the run before. Runs of{" "}
+                {formatKm(km * (1 - DISTANCE_TOLERANCE))}–
+                {formatKm(km * (1 + DISTANCE_TOLERANCE))} km count, each
+                adjusted to exactly {formatKm(km)} km from that run's pace.
               </p>
             </>
           )}
@@ -210,7 +253,11 @@ export function RunningScreen() {
       {/* ---------------- Longest run ---------------- */}
       <SectionTitle
         action={
-          <button type="button" onClick={() => setEditPeriod(true)} className="h-8 text-sm font-medium text-accent">
+          <button
+            type="button"
+            onClick={() => setEditPeriod(true)}
+            className="h-8 text-sm font-medium text-accent"
+          >
             Change period
           </button>
         }
@@ -219,17 +266,26 @@ export function RunningScreen() {
       </SectionTitle>
       <div className="rounded-2xl bg-surface p-4">
         <p className="text-sm text-muted">
-          {cfg.longestSince ? `Since ${fmtLongDate(cfg.longestSince)}` : 'All time'} · {longest.length} run
-          {longest.length === 1 ? '' : 's'}
+          {cfg.longestSince
+            ? `Since ${fmtLongDate(cfg.longestSince)}`
+            : "All time"}{" "}
+          · {longest.length} run
+          {longest.length === 1 ? "" : "s"}
         </p>
         {top ? (
           <>
             <p className="mt-1 mb-3 text-sm text-muted">
-              <span className="text-2xl font-semibold text-fg tabular-nums">{formatKm(top.run.km)} km</span> on{' '}
-              {fmtLongDate(top.run.date)}
+              <span className="text-2xl font-semibold text-fg tabular-nums">
+                {formatKm(top.run.km)} km
+              </span>{" "}
+              on {fmtLongDate(top.run.date)}
             </p>
             <ExerciseLineChart
-              points={longest.map((p) => ({ date: p.run.date, value: p.run.km, target: p.bestSoFar }))}
+              points={longest.map((p) => ({
+                date: p.run.date,
+                value: p.run.km,
+                target: p.bestSoFar,
+              }))}
               unit="km"
               valueLabel="Distance"
               refLabel="Longest so far"
@@ -239,8 +295,11 @@ export function RunningScreen() {
               onSelect={setSelLong}
             />
             <p className="mt-2 text-sm text-muted">
-              {fmtDate(l.run.date)}: <span className="font-medium text-fg">{formatKm(l.run.km)} km</span> in{' '}
-              {formatTime(l.run.sec)}
+              {fmtDate(l.run.date)}:{" "}
+              <span className="font-medium text-fg">
+                {formatKm(l.run.km)} km
+              </span>{" "}
+              in {formatTime(l.run.sec)}
             </p>
           </>
         ) : (
@@ -260,12 +319,20 @@ export function RunningScreen() {
                   onClick={() => navigate(`/activity/${r.id}`)}
                   className="flex w-full items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-left active:bg-surface-2"
                 >
-                  <span className="w-16 shrink-0 text-sm text-muted">{format(parseISO(r.date), 'MMM d')}</span>
-                  <span className="min-w-0 flex-1 font-medium tabular-nums">{formatKm(r.km)} km</span>
+                  <span className="w-16 shrink-0 text-sm text-muted">
+                    {format(parseISO(r.date), "MMM d")}
+                  </span>
+                  <span className="min-w-0 flex-1 font-medium tabular-nums">
+                    {formatKm(r.km)} km
+                  </span>
                   <span className="shrink-0 text-sm text-muted tabular-nums">
                     {formatTime(r.sec)} · {formatPace(r.sec / r.km)} /km
                   </span>
-                  <ChevronIcon width={18} height={18} className="shrink-0 -rotate-90 text-muted" />
+                  <ChevronIcon
+                    width={18}
+                    height={18}
+                    className="shrink-0 -rotate-90 text-muted"
+                  />
                 </button>
               </li>
             ))}
@@ -304,23 +371,33 @@ function DistancesSheet({
   onClose: () => void;
   onChange: (d: number[]) => void;
 }) {
-  const [text, setText] = useState('');
-  const value = Number(text.replace(',', '.'));
-  const valid = Number.isFinite(value) && value > 0 && value <= 300 && !distances.includes(value);
+  const [text, setText] = useState("");
+  const value = Number(text.replace(",", "."));
+  const valid =
+    Number.isFinite(value) &&
+    value > 0 &&
+    value <= 300 &&
+    !distances.includes(value);
   const add = () => {
     if (!valid) return;
-    onChange([...distances, Math.round(value * 100) / 100].sort((a, b) => a - b));
-    setText('');
+    onChange(
+      [...distances, Math.round(value * 100) / 100].sort((a, b) => a - b),
+    );
+    setText("");
   };
 
   return (
     <Sheet open={open} title="Your distances" onClose={onClose}>
       <p className="mb-3 text-sm text-muted">
-        Every distance you run gets its own button automatically. Add one here to follow it before you've run it, e.g. 21.1.
+        Every distance you run gets its own button automatically. Add one here
+        to follow it before you've run it, e.g. 21.1.
       </p>
       <ul className="space-y-2">
         {distances.map((d) => (
-          <li key={d} className="flex h-12 items-center justify-between rounded-xl bg-surface-2 pr-1 pl-4">
+          <li
+            key={d}
+            className="flex h-12 items-center justify-between rounded-xl bg-surface-2 pr-1 pl-4"
+          >
             <span className="font-medium">{formatKm(d)} km</span>
             <button
               type="button"
@@ -335,12 +412,13 @@ function DistancesSheet({
       </ul>
       <div className="mt-3 flex gap-2">
         <input
+          autoComplete="off"
           aria-label="New distance in km"
           inputMode="decimal"
           placeholder="e.g. 21.1"
           value={text}
           onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && add()}
+          onKeyDown={(e) => e.key === "Enter" && add()}
           className="h-12 min-w-0 flex-1 rounded-xl border border-edge bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none"
         />
         <button
@@ -352,7 +430,11 @@ function DistancesSheet({
           Add km
         </button>
       </div>
-      <button type="button" onClick={onClose} className="mt-3 h-12 w-full rounded-xl font-medium text-muted">
+      <button
+        type="button"
+        onClick={onClose}
+        className="mt-3 h-12 w-full rounded-xl font-medium text-muted"
+      >
         Done
       </button>
     </Sheet>
@@ -374,11 +456,13 @@ function PeriodSheet({
   return (
     <Sheet open={open} title="Count the longest run from" onClose={onClose}>
       <p className="mb-3 text-sm text-muted">
-        Start a new period when you set a new distance goal. Earlier runs stay in your history.
+        Start a new period when you set a new distance goal. Earlier runs stay
+        in your history.
       </p>
       <label className="flex h-12 items-center justify-between gap-3 rounded-xl bg-surface-2 px-3">
         <span className="text-sm text-muted">Start date</span>
         <input
+          autoComplete="off"
           type="date"
           value={date}
           max={todayKey()}
@@ -395,10 +479,18 @@ function PeriodSheet({
         >
           Use this date
         </button>
-        <button type="button" onClick={() => onChange(todayKey())} className="h-12 rounded-xl bg-surface-2 font-medium">
+        <button
+          type="button"
+          onClick={() => onChange(todayKey())}
+          className="h-12 rounded-xl bg-surface-2 font-medium"
+        >
           Start a new period today
         </button>
-        <button type="button" onClick={() => onChange(null)} className="h-12 rounded-xl bg-surface-2 font-medium">
+        <button
+          type="button"
+          onClick={() => onChange(null)}
+          className="h-12 rounded-xl bg-surface-2 font-medium"
+        >
           All time
         </button>
       </div>

@@ -173,6 +173,7 @@ export function ActivityScreen() {
       <span className="mb-1.5 block text-sm text-muted">{f.label}</span>
       <label className="flex items-center gap-2">
         <input
+          autoComplete="off"
           aria-label={f.label}
           inputMode={f.kind === "number" ? "decimal" : "text"}
           value={draft.fields[f.key] ?? ""}
@@ -209,7 +210,7 @@ export function ActivityScreen() {
         fallback="/history"
       />
 
-      {isNew && !params.get('type') && (
+      {isNew && !params.get("type") && (
         <div className="mt-5 flex flex-wrap gap-2">
           {allActivityTypes().map((t) => {
             const on = draft.typeId === t.id;
@@ -254,6 +255,7 @@ export function ActivityScreen() {
           <div className="flex gap-2">
             <label className="flex flex-1 items-center gap-2">
               <input
+                autoComplete="off"
                 aria-label="Minutes"
                 inputMode="numeric"
                 enterKeyHint={showSec ? "next" : "done"}
@@ -271,6 +273,7 @@ export function ActivityScreen() {
             {showSec && (
               <label className="flex flex-1 items-center gap-2">
                 <input
+                  autoComplete="off"
                   aria-label="Seconds"
                   inputMode="numeric"
                   enterKeyHint="done"
@@ -312,6 +315,7 @@ export function ActivityScreen() {
           <div>
             <span className="mb-1.5 block text-sm text-muted">Notes</span>
             <textarea
+              autoComplete="off"
               ref={notesRef}
               aria-label="Notes"
               value={draft.notes}
@@ -336,6 +340,7 @@ export function ActivityScreen() {
         <label className="flex h-12 items-center justify-between gap-3 rounded-xl bg-surface px-3">
           <span className="text-sm text-muted">Date</span>
           <input
+            autoComplete="off"
             type="date"
             value={draft.date}
             max={todayKey()}

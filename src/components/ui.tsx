@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
-import { BackIcon, ChevronIcon } from './icons';
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router";
+import { BackIcon, ChevronIcon } from "./icons";
 
 /** Goes back in the app's history, or to `fallback` if this page was opened directly. */
-export function useGoBack(fallback = '/') {
+export function useGoBack(fallback = "/") {
   const navigate = useNavigate();
   return () => {
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
@@ -13,12 +13,20 @@ export function useGoBack(fallback = '/') {
 }
 
 /** Sticky header for full-screen pages: back button, title, optional action. */
-export function PageHeader({ title, fallback, action }: { title: string; fallback?: string; action?: ReactNode }) {
+export function PageHeader({
+  title,
+  fallback,
+  action,
+}: {
+  title: string;
+  fallback?: string;
+  action?: ReactNode;
+}) {
   const back = useGoBack(fallback);
   return (
     <header
       className="sticky top-0 z-10 -mx-5 flex items-center gap-2 border-b border-line bg-bg/90 px-2 pb-2 backdrop-blur-md"
-      style={{ paddingTop: 'calc(env(safe-area-inset-top) + 0.5rem)' }}
+      style={{ paddingTop: "calc(env(safe-area-inset-top) + 0.5rem)" }}
     >
       <button
         type="button"
@@ -34,10 +42,18 @@ export function PageHeader({ title, fallback, action }: { title: string; fallbac
   );
 }
 
-export function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+export function SectionTitle({
+  children,
+  action,
+}: {
+  children: ReactNode;
+  action?: ReactNode;
+}) {
   return (
     <div className="mt-8 mb-3 flex items-center justify-between">
-      <h2 className="text-xs font-semibold tracking-widest text-muted uppercase">{children}</h2>
+      <h2 className="text-xs font-semibold tracking-widest text-muted uppercase">
+        {children}
+      </h2>
       {action}
     </div>
   );
@@ -54,7 +70,7 @@ export function TextInput({
   placeholder,
   required,
   maxLength,
-  className = '',
+  className = "",
 }: {
   value: string;
   onSave: (v: string) => void;
@@ -78,6 +94,7 @@ export function TextInput({
 
   return (
     <input
+      autoComplete="off"
       aria-label={label}
       value={text}
       placeholder={placeholder}
@@ -88,14 +105,26 @@ export function TextInput({
         focused.current = false;
         commit();
       }}
-      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-      className={`h-12 ${/(^|\s)w-/.test(className) ? '' : 'w-full'} min-w-0 rounded-xl border border-edge bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none ${className}`}
+      onKeyDown={(e) =>
+        e.key === "Enter" && (e.target as HTMLInputElement).blur()
+      }
+      className={`h-12 ${/(^|\s)w-/.test(className) ? "" : "w-full"} min-w-0 rounded-xl border border-edge bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none ${className}`}
     />
   );
 }
 
 /** On/off switch row. */
-export function SwitchRow({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (v: boolean) => void; hint?: string }) {
+export function SwitchRow({
+  label,
+  checked,
+  onChange,
+  hint,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  hint?: string;
+}) {
   return (
     <button
       type="button"
@@ -108,9 +137,11 @@ export function SwitchRow({ label, checked, onChange, hint }: { label: string; c
         <span className="block">{label}</span>
         {hint && <span className="block text-xs text-muted">{hint}</span>}
       </span>
-      <span className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-line'}`}>
+      <span
+        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${checked ? "bg-accent" : "bg-line"}`}
+      >
         <span
-          className={`absolute top-1 left-1 h-5 w-5 rounded-full bg-white transition-transform ${checked ? 'translate-x-5' : ''}`}
+          className={`absolute top-1 left-1 h-5 w-5 rounded-full bg-white transition-transform ${checked ? "translate-x-5" : ""}`}
         />
       </span>
     </button>
@@ -136,7 +167,7 @@ export function Segmented<T extends string>({
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={`h-11 rounded-xl text-sm font-medium transition-colors ${
-            value === o.value ? 'bg-surface-2 text-fg' : 'text-muted'
+            value === o.value ? "bg-surface-2 text-fg" : "text-muted"
           }`}
         >
           {o.label}
@@ -147,7 +178,15 @@ export function Segmented<T extends string>({
 }
 
 /** Tappable list row with a chevron. */
-export function LinkRow({ onClick, children, detail }: { onClick: () => void; children: ReactNode; detail?: ReactNode }) {
+export function LinkRow({
+  onClick,
+  children,
+  detail,
+}: {
+  onClick: () => void;
+  children: ReactNode;
+  detail?: ReactNode;
+}) {
   return (
     <button
       type="button"
@@ -156,20 +195,45 @@ export function LinkRow({ onClick, children, detail }: { onClick: () => void; ch
     >
       <span className="min-w-0 flex-1">{children}</span>
       {detail && <span className="shrink-0 text-sm text-muted">{detail}</span>}
-      <ChevronIcon width={18} height={18} className="shrink-0 -rotate-90 text-muted" />
+      <ChevronIcon
+        width={18}
+        height={18}
+        className="shrink-0 -rotate-90 text-muted"
+      />
     </button>
   );
 }
 
 /** Small up/down buttons for reordering. */
-export function MoveButtons({ onUp, onDown, label }: { onUp?: () => void; onDown?: () => void; label: string }) {
-  const cls = 'grid h-10 w-9 place-items-center rounded-lg text-muted active:bg-line disabled:opacity-25';
+export function MoveButtons({
+  onUp,
+  onDown,
+  label,
+}: {
+  onUp?: () => void;
+  onDown?: () => void;
+  label: string;
+}) {
+  const cls =
+    "grid h-10 w-9 place-items-center rounded-lg text-muted active:bg-line disabled:opacity-25";
   return (
     <span className="flex shrink-0">
-      <button type="button" aria-label={`Move ${label} up`} disabled={!onUp} onClick={onUp} className={cls}>
+      <button
+        type="button"
+        aria-label={`Move ${label} up`}
+        disabled={!onUp}
+        onClick={onUp}
+        className={cls}
+      >
         <ChevronIcon width={18} height={18} className="rotate-180" />
       </button>
-      <button type="button" aria-label={`Move ${label} down`} disabled={!onDown} onClick={onDown} className={cls}>
+      <button
+        type="button"
+        aria-label={`Move ${label} down`}
+        disabled={!onDown}
+        onClick={onDown}
+        className={cls}
+      >
         <ChevronIcon width={18} height={18} />
       </button>
     </span>

@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { format, parseISO } from 'date-fns';
-import { db } from '../db/db';
-import { deleteWeight, saveWeight } from '../db/log';
-import { todayKey } from '../domain/dates';
+import { useEffect, useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { format, parseISO } from "date-fns";
+import { db } from "../db/db";
+import { deleteWeight, saveWeight } from "../db/log";
+import { todayKey } from "../domain/dates";
 import {
   WEIGHT_RANGES,
   currentWeight,
@@ -12,12 +12,12 @@ import {
   sortedWeights,
   withMovingAverage,
   type WeightRange,
-} from '../domain/weight';
-import type { DateKey } from '../domain/types';
-import { Sheet } from '../components/Sheet';
-import { PageHeader, SectionTitle, Segmented } from '../components/ui';
-import { WeightChart } from '../components/charts';
-import { MinusIcon, PlusIcon } from '../components/icons';
+} from "../domain/weight";
+import type { DateKey } from "../domain/types";
+import { Sheet } from "../components/Sheet";
+import { PageHeader, SectionTitle, Segmented } from "../components/ui";
+import { WeightChart } from "../components/charts";
+import { MinusIcon, PlusIcon } from "../components/icons";
 
 /** Log or edit one day's weight. A date that already has an entry is replaced. */
 export function WeightSheet({
@@ -32,22 +32,30 @@ export function WeightSheet({
 }) {
   const entries = useLiveQuery(() => db.weights.toArray());
   const [date, setDate] = useState(todayKey());
-  const [text, setText] = useState('');
+  const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!open || !entries) return;
     const last = sortedWeights(entries).at(-1);
     setDate(editing?.date ?? todayKey());
-    setText(String(editing?.kg ?? last?.kg ?? ''));
+    setText(String(editing?.kg ?? last?.kg ?? ""));
     // Only when the sheet opens.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editing, entries === undefined]);
 
-  const kg = Number(text.replace(',', '.'));
-  const valid = Number.isFinite(kg) && kg >= 20 && kg <= 400 && date <= todayKey() && !!date;
+  const kg = Number(text.replace(",", "."));
+  const valid =
+    Number.isFinite(kg) &&
+    kg >= 20 &&
+    kg <= 400 &&
+    date <= todayKey() &&
+    !!date;
   const replaces =
-    !!entries && entries.some((w) => !w.deletedAt && w.date === date && w.date !== editing?.date);
+    !!entries &&
+    entries.some(
+      (w) => !w.deletedAt && w.date === date && w.date !== editing?.date,
+    );
   const nudge = (d: number) => {
     const base = Number.isFinite(kg) && kg > 0 ? kg : 70;
     setText(String(round1(base + d)));
@@ -64,16 +72,27 @@ export function WeightSheet({
     }
   };
 
-  const stepButton = 'grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-surface-2 text-muted active:bg-line active:text-fg';
+  const stepButton =
+    "grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-surface-2 text-muted active:bg-line active:text-fg";
 
   return (
-    <Sheet open={open} title={editing ? 'Edit weight' : 'Log weight'} onClose={onClose}>
+    <Sheet
+      open={open}
+      title={editing ? "Edit weight" : "Log weight"}
+      onClose={onClose}
+    >
       <div className="flex items-center gap-2">
-        <button type="button" aria-label="Decrease by 0.1 kg" onClick={() => nudge(-0.1)} className={stepButton}>
+        <button
+          type="button"
+          aria-label="Decrease by 0.1 kg"
+          onClick={() => nudge(-0.1)}
+          className={stepButton}
+        >
           <MinusIcon />
         </button>
         <label className="flex h-14 min-w-0 flex-1 items-center justify-center gap-1 rounded-2xl border border-edge bg-surface-2 px-3 focus-within:border-accent">
           <input
+            autoComplete="off"
             aria-label="Weight in kg"
             inputMode="decimal"
             value={text}
@@ -83,7 +102,12 @@ export function WeightSheet({
           />
           <span className="text-muted">kg</span>
         </label>
-        <button type="button" aria-label="Increase by 0.1 kg" onClick={() => nudge(0.1)} className={stepButton}>
+        <button
+          type="button"
+          aria-label="Increase by 0.1 kg"
+          onClick={() => nudge(0.1)}
+          className={stepButton}
+        >
           <PlusIcon />
         </button>
       </div>
@@ -91,6 +115,7 @@ export function WeightSheet({
       <label className="mt-3 flex h-12 items-center justify-between gap-3 rounded-xl bg-surface-2 px-3">
         <span className="text-sm text-muted">Date</span>
         <input
+          autoComplete="off"
           type="date"
           value={date}
           max={todayKey()}
@@ -98,7 +123,11 @@ export function WeightSheet({
           className="bg-transparent text-right text-base focus:outline-none"
         />
       </label>
-      {replaces && <p className="mt-2 text-xs text-muted">This replaces the weight already logged on that day.</p>}
+      {replaces && (
+        <p className="mt-2 text-xs text-muted">
+          This replaces the weight already logged on that day.
+        </p>
+      )}
 
       <button
         type="button"
@@ -127,9 +156,12 @@ export function WeightSheet({
 /** Body weight: current weight, chart with ranges, and every entry. */
 export function WeightScreen() {
   const entries = useLiveQuery(() => db.weights.toArray());
-  const [range, setRange] = useState<WeightRange>('3M');
+  const [range, setRange] = useState<WeightRange>("3M");
   const [selected, setSelected] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<{ open: boolean; editing: { date: DateKey; kg: number } | null }>({
+  const [sheet, setSheet] = useState<{
+    open: boolean;
+    editing: { date: DateKey; kg: number } | null;
+  }>({
     open: false,
     editing: null,
   });
@@ -139,7 +171,8 @@ export function WeightScreen() {
   const all = withMovingAverage(entries);
   const pts = pointsInRange(all, range, today);
   const current = currentWeight(entries);
-  const sel = selected !== null && selected < pts.length ? selected : pts.length - 1;
+  const sel =
+    selected !== null && selected < pts.length ? selected : pts.length - 1;
   const p = pts[sel];
   const change = pts.length > 1 ? round1(pts.at(-1)!.avg - pts[0].avg) : null;
 
@@ -160,14 +193,19 @@ export function WeightScreen() {
       />
 
       {current === null ? (
-        <p className="mt-6 text-muted">No weight logged yet. Tap “+ Log” to add today's weight.</p>
+        <p className="mt-6 text-muted">
+          No weight logged yet. Tap “+ Log” to add today's weight.
+        </p>
       ) : (
         <>
           <div className="mt-5 rounded-2xl bg-surface p-4">
             <div className="text-4xl font-semibold tabular-nums">
-              {current} <span className="text-lg font-normal text-muted">kg</span>
+              {current}{" "}
+              <span className="text-lg font-normal text-muted">kg</span>
             </div>
-            <p className="mt-1 text-sm text-muted">Current weight: the average of your last 3 entries.</p>
+            <p className="mt-1 text-sm text-muted">
+              Current weight: the average of your last 3 entries.
+            </p>
           </div>
 
           <div className="mt-4">
@@ -186,14 +224,20 @@ export function WeightScreen() {
               <p className="text-sm text-muted">No entries in this range.</p>
             ) : (
               <>
-                <WeightChart points={pts} selected={sel} onSelect={setSelected} />
+                <WeightChart
+                  points={pts}
+                  selected={sel}
+                  onSelect={setSelected}
+                />
                 <p className="mt-2 text-sm text-muted">
-                  {format(parseISO(p.date), 'EEE, MMM d')}: <span className="font-medium text-fg">{p.kg} kg</span> · 7-day
+                  {format(parseISO(p.date), "EEE, MMM d")}:{" "}
+                  <span className="font-medium text-fg">{p.kg} kg</span> · 7-day
                   average {p.avg} kg
                 </p>
                 {change !== null && (
                   <p className="mt-1 text-xs text-muted">
-                    Change in this range (7-day average): {change > 0 ? '+' : ''}
+                    Change in this range (7-day average):{" "}
+                    {change > 0 ? "+" : ""}
                     {change} kg
                   </p>
                 )}
@@ -207,10 +251,17 @@ export function WeightScreen() {
               <li key={w.date}>
                 <button
                   type="button"
-                  onClick={() => setSheet({ open: true, editing: { date: w.date, kg: w.kg } })}
+                  onClick={() =>
+                    setSheet({
+                      open: true,
+                      editing: { date: w.date, kg: w.kg },
+                    })
+                  }
                   className="flex h-12 w-full items-center justify-between px-4 text-left active:bg-surface-2"
                 >
-                  <span className="text-muted">{format(parseISO(w.date), 'EEE, MMM d, yyyy')}</span>
+                  <span className="text-muted">
+                    {format(parseISO(w.date), "EEE, MMM d, yyyy")}
+                  </span>
                   <span className="font-medium tabular-nums">{w.kg} kg</span>
                 </button>
               </li>

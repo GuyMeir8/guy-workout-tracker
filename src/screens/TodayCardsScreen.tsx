@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { useBlocker } from 'react-router';
-import { Plus, X } from 'lucide-react';
-import { updateSettings, useSettings } from '../hooks/useAppData';
+import { useEffect, useRef, useState } from "react";
+import { useBlocker } from "react-router";
+import { Plus, X } from "lucide-react";
+import { updateSettings, useSettings } from "../hooks/useAppData";
 import {
   ACTIVITY_TYPES,
   customToType,
@@ -9,27 +9,39 @@ import {
   STRENGTH_CARD,
   todayCards,
   type ActivityType,
-} from '../domain/activities';
-import { moveItem } from '../domain/editing';
-import { newId } from '../domain/ids';
-import type { CustomActivityType } from '../domain/types';
-import { Sheet } from '../components/Sheet';
-import { MoveButtons, PageHeader, SectionTitle, useGoBack } from '../components/ui';
-import { ActivityIcon, PICKABLE_ICONS } from '../components/activityIcons';
+} from "../domain/activities";
+import { moveItem } from "../domain/editing";
+import { newId } from "../domain/ids";
+import type { CustomActivityType } from "../domain/types";
+import { Sheet } from "../components/Sheet";
+import {
+  MoveButtons,
+  PageHeader,
+  SectionTitle,
+  useGoBack,
+} from "../components/ui";
+import { ActivityIcon, PICKABLE_ICONS } from "../components/activityIcons";
 
 interface Draft {
   cards: string[];
   custom: CustomActivityType[];
 }
 
-const STRENGTH: Pick<ActivityType, 'id' | 'name' | 'icon'> = { id: STRENGTH_CARD, name: 'Resistance training', icon: 'strength' };
+const STRENGTH: Pick<ActivityType, "id" | "name" | "icon"> = {
+  id: STRENGTH_CARD,
+  name: "Resistance training",
+  icon: "strength",
+};
 
 function IconTile({ icon, strength }: { icon: string; strength?: boolean }) {
-  const color = strength ? 'var(--chart-workout)' : 'var(--chart-activity)';
+  const color = strength ? "var(--chart-workout)" : "var(--chart-activity)";
   return (
     <span
       className="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
-      style={{ background: `color-mix(in srgb, ${color} 18%, transparent)`, color }}
+      style={{
+        background: `color-mix(in srgb, ${color} 18%, transparent)`,
+        color,
+      }}
     >
       <ActivityIcon icon={icon} size={22} />
     </span>
@@ -39,7 +51,7 @@ function IconTile({ icon, strength }: { icon: string; strength?: boolean }) {
 /** Choose, order and create the cards on the Today screen. Changes apply on Save. */
 export function TodayCardsScreen() {
   const settings = useSettings();
-  const goBack = useGoBack('/');
+  const goBack = useGoBack("/");
   const [draft, setDraft] = useState<Draft | null>(null);
   const saved = useRef<Draft | null>(null);
   const leaving = useRef(false);
@@ -47,23 +59,39 @@ export function TodayCardsScreen() {
 
   useEffect(() => {
     if (draft || !settings) return;
-    const d = { cards: todayCards(settings.todayCards), custom: settings.customActivities ?? [] };
+    const d = {
+      cards: todayCards(settings.todayCards),
+      custom: settings.customActivities ?? [],
+    };
     saved.current = d;
     setDraft(d);
   }, [settings, draft]);
 
-  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(saved.current);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && !leaving.current && currentLocation.pathname !== nextLocation.pathname);
+  const dirty =
+    !!draft && JSON.stringify(draft) !== JSON.stringify(saved.current);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty &&
+      !leaving.current &&
+      currentLocation.pathname !== nextLocation.pathname,
+  );
 
   if (!draft) return null;
 
-  const types = [STRENGTH, ...ACTIVITY_TYPES, ...draft.custom.map(customToType)];
+  const types = [
+    STRENGTH,
+    ...ACTIVITY_TYPES,
+    ...draft.custom.map(customToType),
+  ];
   const byId = new Map(types.map((t) => [t.id, t]));
   const available = types.filter((t) => !draft.cards.includes(t.id));
 
   const persist = async () => {
     registerCustomActivityTypes(draft.custom);
-    await updateSettings({ todayCards: draft.cards, customActivities: draft.custom });
+    await updateSettings({
+      todayCards: draft.cards,
+      customActivities: draft.custom,
+    });
   };
   const save = async () => {
     await persist();
@@ -82,19 +110,45 @@ export function TodayCardsScreen() {
           const t = byId.get(id);
           if (!t) return null;
           return (
-            <li key={id} className="flex min-h-16 items-center gap-3 rounded-2xl bg-surface py-2 pr-1 pl-3">
+            <li
+              key={id}
+              className="flex min-h-16 items-center gap-3 rounded-2xl bg-surface py-2 pr-1 pl-3"
+            >
               <IconTile icon={t.icon} strength={id === STRENGTH_CARD} />
-              <span className="min-w-0 flex-1 truncate font-medium">{t.name}</span>
+              <span className="min-w-0 flex-1 truncate font-medium">
+                {t.name}
+              </span>
               <MoveButtons
                 label={t.name}
-                onUp={i > 0 ? () => setDraft({ ...draft, cards: moveItem(draft.cards, i, i - 1) }) : undefined}
-                onDown={i < draft.cards.length - 1 ? () => setDraft({ ...draft, cards: moveItem(draft.cards, i, i + 1) }) : undefined}
+                onUp={
+                  i > 0
+                    ? () =>
+                        setDraft({
+                          ...draft,
+                          cards: moveItem(draft.cards, i, i - 1),
+                        })
+                    : undefined
+                }
+                onDown={
+                  i < draft.cards.length - 1
+                    ? () =>
+                        setDraft({
+                          ...draft,
+                          cards: moveItem(draft.cards, i, i + 1),
+                        })
+                    : undefined
+                }
               />
               <button
                 type="button"
                 aria-label={`Remove ${t.name}`}
                 disabled={draft.cards.length === 1}
-                onClick={() => setDraft({ ...draft, cards: draft.cards.filter((c) => c !== id) })}
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    cards: draft.cards.filter((c) => c !== id),
+                  })
+                }
                 className="grid h-10 w-10 place-items-center rounded-lg text-muted active:bg-line disabled:opacity-25"
               >
                 <X size={18} />
@@ -104,7 +158,8 @@ export function TodayCardsScreen() {
         })}
       </ul>
       <p className="mt-2 text-xs text-muted">
-        Removing a card only hides it. Everything you logged stays in your history.
+        Removing a card only hides it. Everything you logged stays in your
+        history.
       </p>
 
       <SectionTitle>Add a card</SectionTitle>
@@ -113,11 +168,15 @@ export function TodayCardsScreen() {
           <li key={t.id}>
             <button
               type="button"
-              onClick={() => setDraft({ ...draft, cards: [...draft.cards, t.id] })}
+              onClick={() =>
+                setDraft({ ...draft, cards: [...draft.cards, t.id] })
+              }
               className="flex min-h-16 w-full items-center gap-3 rounded-2xl bg-surface py-2 pr-4 pl-3 text-left active:bg-surface-2"
             >
               <IconTile icon={t.icon} strength={t.id === STRENGTH_CARD} />
-              <span className="min-w-0 flex-1 truncate font-medium">{t.name}</span>
+              <span className="min-w-0 flex-1 truncate font-medium">
+                {t.name}
+              </span>
               <Plus size={20} className="text-accent" aria-hidden="true" />
             </button>
           </li>
@@ -130,11 +189,13 @@ export function TodayCardsScreen() {
       >
         + New activity type
       </button>
-      <p className="mt-2 text-xs text-muted">For example Bouldering, Cycling or Swimming.</p>
+      <p className="mt-2 text-xs text-muted">
+        For example Bouldering, Cycling or Swimming.
+      </p>
 
       <div
         className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-bg/90 backdrop-blur-md"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
         <div className="mx-auto max-w-md px-5 py-3">
           <button
@@ -153,12 +214,19 @@ export function TodayCardsScreen() {
         taken={types.map((t) => t.name.toLowerCase())}
         onClose={() => setCreating(false)}
         onCreate={(c) => {
-          setDraft({ cards: [...draft.cards, c.id], custom: [...draft.custom, c] });
+          setDraft({
+            cards: [...draft.cards, c.id],
+            custom: [...draft.custom, c],
+          });
           setCreating(false);
         }}
       />
 
-      <Sheet open={blocker.state === 'blocked'} title="Leave without saving?" onClose={() => blocker.reset?.()}>
+      <Sheet
+        open={blocker.state === "blocked"}
+        title="Leave without saving?"
+        onClose={() => blocker.reset?.()}
+      >
         <div className="grid gap-2">
           <button
             type="button"
@@ -170,10 +238,18 @@ export function TodayCardsScreen() {
           >
             Save
           </button>
-          <button type="button" onClick={() => blocker.proceed?.()} className="h-12 rounded-xl bg-surface-2 font-medium text-red-400">
+          <button
+            type="button"
+            onClick={() => blocker.proceed?.()}
+            className="h-12 rounded-xl bg-surface-2 font-medium text-red-400"
+          >
             Discard
           </button>
-          <button type="button" onClick={() => blocker.reset?.()} className="h-12 rounded-xl font-medium text-muted">
+          <button
+            type="button"
+            onClick={() => blocker.reset?.()}
+            className="h-12 rounded-xl font-medium text-muted"
+          >
             Keep editing
           </button>
         </div>
@@ -193,14 +269,14 @@ function NewTypeSheet({
   onClose: () => void;
   onCreate: (c: CustomActivityType) => void;
 }) {
-  const [name, setName] = useState('');
-  const [icon, setIcon] = useState('climb');
+  const [name, setName] = useState("");
+  const [icon, setIcon] = useState("climb");
   const [distance, setDistance] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setName('');
-      setIcon('climb');
+      setName("");
+      setIcon("climb");
       setDistance(false);
     }
   }, [open]);
@@ -213,6 +289,7 @@ function NewTypeSheet({
       <label className="block">
         <span className="mb-1.5 block text-sm text-muted">Name</span>
         <input
+          autoComplete="off"
           value={name}
           maxLength={30}
           placeholder="e.g. Bouldering"
@@ -220,7 +297,11 @@ function NewTypeSheet({
           className="h-12 w-full rounded-xl border border-edge bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none"
         />
       </label>
-      {duplicate && <p className="mt-1 text-sm text-red-400">There's already a card with this name.</p>}
+      {duplicate && (
+        <p className="mt-1 text-sm text-red-400">
+          There's already a card with this name.
+        </p>
+      )}
 
       <span className="mt-4 mb-1.5 block text-sm text-muted">Icon</span>
       <div className="grid grid-cols-7 gap-1.5">
@@ -232,7 +313,9 @@ function NewTypeSheet({
             aria-pressed={icon === k}
             onClick={() => setIcon(k)}
             className={`grid aspect-square place-items-center rounded-xl border ${
-              icon === k ? 'border-activity bg-surface-2 text-activity' : 'border-edge text-muted'
+              icon === k
+                ? "border-activity bg-surface-2 text-activity"
+                : "border-edge text-muted"
             }`}
           >
             <ActivityIcon icon={k} size={22} />
@@ -248,9 +331,11 @@ function NewTypeSheet({
         className="mt-4 flex h-14 w-full items-center justify-between rounded-2xl border border-edge px-4 text-left"
       >
         <span>Log distance (km) and pace</span>
-        <span className={`relative h-7 w-12 rounded-full transition-colors ${distance ? 'bg-accent' : 'bg-line'}`}>
+        <span
+          className={`relative h-7 w-12 rounded-full transition-colors ${distance ? "bg-accent" : "bg-line"}`}
+        >
           <span
-            className={`absolute top-1 left-1 h-5 w-5 rounded-full bg-white transition-transform ${distance ? 'translate-x-5' : ''}`}
+            className={`absolute top-1 left-1 h-5 w-5 rounded-full bg-white transition-transform ${distance ? "translate-x-5" : ""}`}
           />
         </span>
       </button>
@@ -258,7 +343,9 @@ function NewTypeSheet({
       <button
         type="button"
         disabled={!clean || duplicate}
-        onClick={() => onCreate({ id: `custom-${newId()}`, name: clean, icon, distance })}
+        onClick={() =>
+          onCreate({ id: `custom-${newId()}`, name: clean, icon, distance })
+        }
         className="mt-5 h-12 w-full rounded-xl bg-accent font-semibold text-accent-fg disabled:opacity-40"
       >
         Add card
