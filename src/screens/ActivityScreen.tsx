@@ -1,14 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
-import { useBlocker, useParams, useSearchParams } from 'react-router';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db/db';
-import { deleteActivity, saveActivity } from '../db/log';
-import { todayKey } from '../domain/dates';
-import { activityType, allActivityTypes, formatPace, paceSecPerKm } from '../domain/activities';
-import type { Activity } from '../domain/types';
-import { Sheet } from '../components/Sheet';
-import { PageHeader, useGoBack } from '../components/ui';
-import { ActivityIcon } from '../components/activityIcons';
+import { useEffect, useRef, useState } from "react";
+import { useBlocker, useParams, useSearchParams } from "react-router";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db } from "../db/db";
+import { deleteActivity, saveActivity } from "../db/log";
+import { todayKey } from "../domain/dates";
+import {
+  activityType,
+  allActivityTypes,
+  formatPace,
+  paceSecPerKm,
+} from "../domain/activities";
+import type { Activity } from "../domain/types";
+import { Sheet } from "../components/Sheet";
+import { PageHeader, useGoBack } from "../components/ui";
+import { ActivityIcon } from "../components/activityIcons";
 
 interface Draft {
   typeId: string;
@@ -19,29 +24,49 @@ interface Draft {
   notes: string;
 }
 
-function toDraft(a: Pick<Activity, 'typeId' | 'date' | 'durationSec' | 'data' | 'notes'>): Draft {
+function toDraft(
+  a: Pick<Activity, "typeId" | "date" | "durationSec" | "data" | "notes">,
+): Draft {
   return {
     typeId: a.typeId,
     date: a.date,
-    min: a.durationSec ? String(Math.floor(a.durationSec / 60)) : '',
-    sec: a.durationSec % 60 ? String(a.durationSec % 60) : '',
-    fields: Object.fromEntries(Object.entries(a.data).map(([k, v]) => [k, String(v)])),
-    notes: a.notes ?? '',
+    min: a.durationSec ? String(Math.floor(a.durationSec / 60)) : "",
+    sec: a.durationSec % 60 ? String(a.durationSec % 60) : "",
+    fields: Object.fromEntries(
+      Object.entries(a.data).map(([k, v]) => [k, String(v)]),
+    ),
+    notes: a.notes ?? "",
   };
 }
 
-const parseNum = (s: string) => Number(s.replace(',', '.'));
+const parseNum = (s: string) => Number(s.replace(",", "."));
 
 const inputClass =
-  'h-12 w-full min-w-0 rounded-xl border border-edge bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none';
+  "h-12 w-full min-w-0 rounded-xl border border-edge bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none";
 
 /** Log a new activity (`/activity/new?type=run`) or edit one (`/activity/:id`). */
 export function ActivityScreen() {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const goBack = useGoBack('/history');
-  const isNew = id === 'new';
-  const existing = useLiveQuery(async () => (isNew ? null : ((await db.activities.get(id ?? '')) ?? null)), [id]);
+  const goBack = useGoBack("/history");
+  const isNew = id === "new";
+  const existing = useLiveQuery(
+    async () => (isNew ? null : ((await db.activities.get(id ?? "")) ?? null)),
+    [id],
+  );
+  // New logs start with the distance of your last activity of the same type.
+  const lastKm = useLiveQuery(async () => {
+    if (!isNew) return {};
+    const out: Record<string, string> = {};
+    const all = (await db.activities.toArray()).filter(
+      (a) => !a.deletedAt && typeof a.data.distanceKm === "number",
+    );
+    all.sort((a, b) => (a.date + a.createdAt < b.date + b.createdAt ? -1 : 1));
+    for (const a of all) out[a.typeId] = String(a.data.distanceKm);
+    return out;
+  }, [isNew]);
+  const [showNotes, setShowNotes] = useState(false);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const saved = useRef<Draft | null>(null);
@@ -49,26 +74,38 @@ export function ActivityScreen() {
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
-    if (draft || existing === undefined) return;
+    if (draft || existing === undefined || lastKm === undefined) return;
+    const typeId = activityType(params.get("type") ?? "run").id;
     const start =
       existing ??
       ({
-        typeId: activityType(params.get('type') ?? 'run').id,
-        date: params.get('date') ?? todayKey(),
+        typeId,
+        date: params.get("date") ?? todayKey(),
         durationSec: 0,
-        data: {},
-        notes: '',
+        data: (lastKm[typeId]
+          ? { distanceKm: lastKm[typeId] }
+          : {}) as Activity["data"],
+        notes: "",
       } as const);
     const d = toDraft(start);
     saved.current = d;
     setDraft(d);
-  }, [existing, draft, params]);
+  }, [existing, draft, params, lastKm]);
 
-  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(saved.current);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && !leaving.current && currentLocation.pathname !== nextLocation.pathname);
+  const dirty =
+    !!draft && JSON.stringify(draft) !== JSON.stringify(saved.current);
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty &&
+      !leaving.current &&
+      currentLocation.pathname !== nextLocation.pathname,
+  );
 
   if (existing === undefined || !draft) return null;
-  if (!isNew && (existing === null || (existing.deletedAt && !leaving.current))) {
+  if (
+    !isNew &&
+    (existing === null || (existing.deletedAt && !leaving.current))
+  ) {
     return (
       <div>
         <PageHeader title="Activity" fallback="/history" />
@@ -78,29 +115,47 @@ export function ActivityScreen() {
   }
 
   const type = activityType(draft.typeId);
-  const durationSec = Math.round((parseNum(draft.min || '0') || 0) * 60 + (parseNum(draft.sec || '0') || 0));
+  const durationSec = Math.round(
+    (parseNum(draft.min || "0") || 0) * 60 + (parseNum(draft.sec || "0") || 0),
+  );
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
-  const setField = (key: string, v: string) => set({ fields: { ...draft.fields, [key]: v } });
+  const setField = (key: string, v: string) =>
+    set({ fields: { ...draft.fields, [key]: v } });
 
   // Seconds only matter for pace; yoga and the like are logged in minutes.
-  const showSec = type.fields.some((f) => f.key === 'distanceKm') || !!draft.sec;
-  const km = type.fields.some((f) => f.key === 'distanceKm') ? parseNum(draft.fields.distanceKm ?? '') : NaN;
+  const showSec =
+    type.fields.some((f) => f.key === "distanceKm") || !!draft.sec;
+  const km = type.fields.some((f) => f.key === "distanceKm")
+    ? parseNum(draft.fields.distanceKm ?? "")
+    : NaN;
   const pace = Number.isFinite(km) ? paceSecPerKm(durationSec, km) : null;
 
   const numbersOk = type.fields
-    .filter((f) => f.kind === 'number')
-    .every((f) => !draft.fields[f.key] || (Number.isFinite(parseNum(draft.fields[f.key])) && parseNum(draft.fields[f.key]) >= 0));
-  const valid = durationSec > 0 && !!draft.date && draft.date <= todayKey() && numbersOk;
+    .filter((f) => f.kind === "number")
+    .every(
+      (f) =>
+        !draft.fields[f.key] ||
+        (Number.isFinite(parseNum(draft.fields[f.key])) &&
+          parseNum(draft.fields[f.key]) >= 0),
+    );
+  const valid =
+    durationSec > 0 && !!draft.date && draft.date <= todayKey() && numbersOk;
 
   const persist = async () => {
-    const data: Activity['data'] = {};
+    const data: Activity["data"] = {};
     for (const f of type.fields) {
-      const v = (draft.fields[f.key] ?? '').trim();
+      const v = (draft.fields[f.key] ?? "").trim();
       if (!v) continue;
-      data[f.key] = f.kind === 'number' ? parseNum(v) : v;
+      data[f.key] = f.kind === "number" ? parseNum(v) : v;
     }
     await saveActivity(
-      { typeId: draft.typeId, date: draft.date, durationSec, data, notes: draft.notes.trim() || undefined },
+      {
+        typeId: draft.typeId,
+        date: draft.date,
+        durationSec,
+        data,
+        notes: draft.notes.trim() || undefined,
+      },
       isNew ? undefined : id,
     );
   };
@@ -113,9 +168,46 @@ export function ActivityScreen() {
     goBack();
   };
 
+  const renderField = (f: (typeof type.fields)[number]) => (
+    <div key={f.key}>
+      <span className="mb-1.5 block text-sm text-muted">{f.label}</span>
+      <label className="flex items-center gap-2">
+        <input
+          aria-label={f.label}
+          inputMode={f.kind === "number" ? "decimal" : "text"}
+          value={draft.fields[f.key] ?? ""}
+          onChange={(e) => setField(f.key, e.target.value)}
+          className={inputClass}
+        />
+        {f.unit && <span className="text-sm text-muted">{f.unit}</span>}
+      </label>
+      {f.suggestions && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {f.suggestions.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setField(f.key, s)}
+              className={`h-9 rounded-full px-3 text-sm ${
+                draft.fields[f.key] === s
+                  ? "bg-accent-soft text-accent"
+                  : "bg-surface text-muted"
+              }`}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   return (
-    <div className="pb-32">
-      <PageHeader title={isNew ? `Log ${type.name.toLowerCase()}` : type.name} fallback="/history" />
+    <div className="pb-12">
+      <PageHeader
+        title={isNew ? `Log ${type.name.toLowerCase()}` : type.name}
+        fallback="/history"
+      />
 
       {isNew && (
         <div className="mt-5 flex flex-wrap gap-2">
@@ -126,12 +218,27 @@ export function ActivityScreen() {
                 key={t.id}
                 type="button"
                 aria-pressed={on}
-                onClick={() => set({ typeId: t.id })}
+                onClick={() =>
+                  set({
+                    typeId: t.id,
+                    fields: {
+                      ...draft.fields,
+                      distanceKm:
+                        draft.fields.distanceKm || lastKm?.[t.id] || "",
+                    },
+                  })
+                }
                 className={`flex h-10 items-center gap-1.5 rounded-full border px-3 text-sm font-medium ${
-                  on ? 'border-activity bg-surface-2 text-fg' : 'border-edge text-muted'
+                  on
+                    ? "border-activity bg-surface-2 text-fg"
+                    : "border-edge text-muted"
                 }`}
               >
-                <ActivityIcon icon={t.icon} size={16} className={on ? 'text-activity' : ''} />
+                <ActivityIcon
+                  icon={t.icon}
+                  size={16}
+                  className={on ? "text-activity" : ""}
+                />
                 {t.name}
               </button>
             );
@@ -139,7 +246,93 @@ export function ActivityScreen() {
         </div>
       )}
 
-      <div className="mt-5 space-y-3">
+      <div className="mt-5 space-y-4">
+        {type.fields.filter((f) => f.kind === "number").map(renderField)}
+
+        <div>
+          <span className="mb-1.5 block text-sm text-muted">Duration</span>
+          <div className="flex gap-2">
+            <label className="flex flex-1 items-center gap-2">
+              <input
+                aria-label="Minutes"
+                inputMode="numeric"
+                enterKeyHint={showSec ? "next" : "done"}
+                autoFocus={isNew}
+                value={draft.min}
+                placeholder="0"
+                onChange={(e) =>
+                  set({ min: e.target.value.replace(/\D/g, "") })
+                }
+                onKeyDown={(e) => e.key === "Enter" && !showSec && void save()}
+                className={inputClass}
+              />
+              <span className="text-sm text-muted">min</span>
+            </label>
+            {showSec && (
+              <label className="flex flex-1 items-center gap-2">
+                <input
+                  aria-label="Seconds"
+                  inputMode="numeric"
+                  enterKeyHint="done"
+                  value={draft.sec}
+                  placeholder="0"
+                  onChange={(e) =>
+                    set({ sec: e.target.value.replace(/\D/g, "").slice(0, 2) })
+                  }
+                  onKeyDown={(e) => e.key === "Enter" && void save()}
+                  className={inputClass}
+                />
+                <span className="text-sm text-muted">sec</span>
+              </label>
+            )}
+          </div>
+          {pace && (
+            <p className="mt-2 text-sm text-muted">
+              Pace:{" "}
+              <span className="font-medium text-fg">
+                {formatPace(pace)} /km
+              </span>
+            </p>
+          )}
+        </div>
+
+        {type.fields.filter((f) => f.kind !== "number").map(renderField)}
+
+        {/* Save sits right under the inputs so it stays visible above the phone keyboard. */}
+        <button
+          type="button"
+          disabled={!valid}
+          onClick={save}
+          className="h-14 w-full rounded-2xl bg-accent text-base font-semibold text-accent-fg disabled:opacity-40"
+        >
+          Save
+        </button>
+
+        {showNotes || draft.notes ? (
+          <div>
+            <span className="mb-1.5 block text-sm text-muted">Notes</span>
+            <textarea
+              ref={notesRef}
+              aria-label="Notes"
+              value={draft.notes}
+              rows={3}
+              onChange={(e) => set({ notes: e.target.value })}
+              className="w-full resize-none rounded-xl border border-edge bg-surface-2 px-3 py-2.5 text-base focus:border-accent focus:outline-none"
+            />
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setShowNotes(true);
+              setTimeout(() => notesRef.current?.focus(), 0);
+            }}
+            className="flex h-12 w-full items-center rounded-xl border border-dashed border-edge px-3 text-sm text-muted active:bg-surface"
+          >
+            + Add a note
+          </button>
+        )}
+
         <label className="flex h-12 items-center justify-between gap-3 rounded-xl bg-surface px-3">
           <span className="text-sm text-muted">Date</span>
           <input
@@ -150,85 +343,6 @@ export function ActivityScreen() {
             className="bg-transparent text-right text-base focus:outline-none"
           />
         </label>
-
-        <div>
-          <span className="mb-1.5 block text-sm text-muted">Duration</span>
-          <div className="flex gap-2">
-            <label className="flex flex-1 items-center gap-2">
-              <input
-                aria-label="Minutes"
-                inputMode="numeric"
-                value={draft.min}
-                placeholder="0"
-                onChange={(e) => set({ min: e.target.value.replace(/\D/g, '') })}
-                className={inputClass}
-              />
-              <span className="text-sm text-muted">min</span>
-            </label>
-            {showSec && (
-            <label className="flex flex-1 items-center gap-2">
-              <input
-                aria-label="Seconds"
-                inputMode="numeric"
-                value={draft.sec}
-                placeholder="0"
-                onChange={(e) => set({ sec: e.target.value.replace(/\D/g, '').slice(0, 2) })}
-                className={inputClass}
-              />
-              <span className="text-sm text-muted">sec</span>
-            </label>
-            )}
-          </div>
-        </div>
-
-        {type.fields.map((f) => (
-          <div key={f.key}>
-            <span className="mb-1.5 block text-sm text-muted">{f.label}</span>
-            <label className="flex items-center gap-2">
-              <input
-                aria-label={f.label}
-                inputMode={f.kind === 'number' ? 'decimal' : 'text'}
-                value={draft.fields[f.key] ?? ''}
-                onChange={(e) => setField(f.key, e.target.value)}
-                className={inputClass}
-              />
-              {f.unit && <span className="text-sm text-muted">{f.unit}</span>}
-            </label>
-            {f.suggestions && (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {f.suggestions.map((s) => (
-                  <button
-                    key={s}
-                    type="button"
-                    onClick={() => setField(f.key, s)}
-                    className={`h-9 rounded-full px-3 text-sm ${
-                      draft.fields[f.key] === s ? 'bg-accent-soft text-accent' : 'bg-surface text-muted'
-                    }`}
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
-
-        {pace && (
-          <p className="rounded-xl bg-surface px-3 py-3 text-sm text-muted">
-            Pace: <span className="font-medium text-fg">{formatPace(pace)} /km</span>
-          </p>
-        )}
-
-        <div>
-          <span className="mb-1.5 block text-sm text-muted">Notes</span>
-          <textarea
-            aria-label="Notes"
-            value={draft.notes}
-            rows={3}
-            onChange={(e) => set({ notes: e.target.value })}
-            className="w-full resize-none rounded-xl border border-edge bg-surface-2 px-3 py-2.5 text-base focus:border-accent focus:outline-none"
-          />
-        </div>
 
         {!isNew && (
           <button
@@ -241,24 +355,11 @@ export function ActivityScreen() {
         )}
       </div>
 
-      <div
-        className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-bg/90 backdrop-blur-md"
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      <Sheet
+        open={confirmDelete}
+        title="Delete this activity?"
+        onClose={() => setConfirmDelete(false)}
       >
-        <div className="mx-auto max-w-md px-5 py-3">
-          <button
-            type="button"
-            disabled={!valid}
-            onClick={save}
-            className="h-14 w-full rounded-2xl bg-accent text-base font-semibold text-accent-fg disabled:opacity-40"
-          >
-            Save
-          </button>
-          {!valid && durationSec === 0 && <p className="mt-1 text-center text-xs text-muted">Enter the duration to save.</p>}
-        </div>
-      </div>
-
-      <Sheet open={confirmDelete} title="Delete this activity?" onClose={() => setConfirmDelete(false)}>
         <div className="grid gap-2">
           <button
             type="button"
@@ -271,13 +372,21 @@ export function ActivityScreen() {
           >
             Delete
           </button>
-          <button type="button" onClick={() => setConfirmDelete(false)} className="h-12 rounded-xl font-medium text-muted">
+          <button
+            type="button"
+            onClick={() => setConfirmDelete(false)}
+            className="h-12 rounded-xl font-medium text-muted"
+          >
             Cancel
           </button>
         </div>
       </Sheet>
 
-      <Sheet open={blocker.state === 'blocked'} title="Leave without saving?" onClose={() => blocker.reset?.()}>
+      <Sheet
+        open={blocker.state === "blocked"}
+        title="Leave without saving?"
+        onClose={() => blocker.reset?.()}
+      >
         <div className="grid gap-2">
           {valid && (
             <button
@@ -291,10 +400,18 @@ export function ActivityScreen() {
               Save
             </button>
           )}
-          <button type="button" onClick={() => blocker.proceed?.()} className="h-12 rounded-xl bg-surface-2 font-medium text-red-400">
+          <button
+            type="button"
+            onClick={() => blocker.proceed?.()}
+            className="h-12 rounded-xl bg-surface-2 font-medium text-red-400"
+          >
             Discard
           </button>
-          <button type="button" onClick={() => blocker.reset?.()} className="h-12 rounded-xl font-medium text-muted">
+          <button
+            type="button"
+            onClick={() => blocker.reset?.()}
+            className="h-12 rounded-xl font-medium text-muted"
+          >
             Keep editing
           </button>
         </div>
