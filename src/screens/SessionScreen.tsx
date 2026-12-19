@@ -32,10 +32,14 @@ import { BackIcon, CheckIcon, ChevronIcon, MoreIcon } from '../components/icons'
 import { formatClock, useNow } from '../hooks/useNow';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { tap, unlockAudio } from '../lib/feedback';
+import { setSessionTarget } from '../domain/editing';
+import { TargetEditor } from '../components/TargetEditor';
+import { useGoBack } from '../components/ui';
 
 type SheetState =
   | { kind: 'menu'; exId: string }
   | { kind: 'swap'; exId: string }
+  | { kind: 'target'; exId: string }
   | { kind: 'add' }
   | { kind: 'timer'; exId: string; setId: string }
   | { kind: 'session' }
@@ -45,6 +49,8 @@ type SheetState =
 export function SessionScreen() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
+  const goBack = useGoBack('/');
+  const [targetDraft, setTargetDraft] = useState<number[] | null>(null);
 
   const data = useLiveQuery(async () => {
     const [session, exercises, templates, sessions, settings] = await Promise.all([
@@ -112,7 +118,8 @@ export function SessionScreen() {
     if (loggedSetCount(session) === 0) return setSheet({ kind: 'finishEmpty' });
     if (session.status !== 'completed') await change((s) => finishSession(s));
     // The review suggests next targets; once saved, Done just goes home.
-    navigate(session.reviewedAt ? '/' : `/session/${session.id}/review`, { replace: true });
+    if (session.reviewedAt) goBack();
+    else navigate(`/session/${session.id}/review`, { replace: true });
   };
 
   const discard = async () => {
@@ -133,8 +140,8 @@ export function SessionScreen() {
       >
         <button
           type="button"
-          aria-label="Back to Today"
-          onClick={() => navigate('/')}
+          aria-label="Back"
+          onClick={goBack}
           className="grid h-11 w-11 place-items-center rounded-xl text-muted active:bg-surface"
         >
           <BackIcon />
@@ -311,6 +318,16 @@ export function SessionScreen() {
             />
             <button
               type="button"
+              onClick={() => {
+                setTargetDraft([...menuItem.target]);
+                setSheet({ kind: 'target', exId: menuItem.id });
+              }}
+              className="h-14 w-full rounded-2xl bg-surface-2 px-4 text-left font-medium active:bg-line"
+            >
+              Change today's target
+            </button>
+            <button
+              type="button"
               onClick={() => setSheet({ kind: 'swap', exId: menuItem.id })}
               className="h-14 w-full rounded-2xl bg-surface-2 px-4 text-left font-medium active:bg-line"
             >
@@ -347,6 +364,38 @@ export function SessionScreen() {
             closeSheet();
           }}
         />
+      </Sheet>
+
+      {/* Today's target */}
+      <Sheet
+        open={sheet?.kind === 'target' && !!menuExercise && !!targetDraft}
+        title={menuExercise ? `${menuExercise.name}: today's target${menuExercise.unilateral ? ' (per side)' : ''}` : ''}
+        onClose={closeSheet}
+      >
+        {sheet?.kind === 'target' && menuItem && menuExercise && targetDraft && (
+          <>
+            <TargetEditor
+              label="Today's target"
+              value={targetDraft}
+              step={menuExercise.kind === 'hold' ? 5 : 1}
+              unit={menuExercise.kind === 'hold' ? 's' : undefined}
+              onChange={setTargetDraft}
+            />
+            <p className="mt-3 text-xs text-muted">
+              Applies to this workout. At the end, the review suggests next time's target from it.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                void change((s) => setSessionTarget(s, menuItem.id, targetDraft));
+                closeSheet();
+              }}
+              className="mt-4 h-12 w-full rounded-xl bg-accent font-semibold text-accent-fg"
+            >
+              Save
+            </button>
+          </>
+        )}
       </Sheet>
 
       {/* Hold timer */}

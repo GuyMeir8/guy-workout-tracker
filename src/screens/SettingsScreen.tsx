@@ -6,6 +6,11 @@ import { WEEKDAY_SHORT } from '../domain/dates';
 import type { Theme, Weekday } from '../domain/types';
 import { MinusIcon, PlusIcon } from '../components/icons';
 import { SyncCard } from '../components/SyncCard';
+import { BackupCard } from '../components/BackupCard';
+import { LinkRow, MoveButtons } from '../components/ui';
+import { createTemplate } from '../db/edit';
+import { cleanRotation, moveItem } from '../domain/editing';
+import { useNavigate } from 'react-router';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -18,7 +23,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function SettingsScreen() {
   const settings = useSettings();
+  const navigate = useNavigate();
   const templates = useLiveQuery(() => db.templates.toArray());
+  const exerciseCount = useLiveQuery(() => db.exercises.filter((e) => !e.archived && !e.deletedAt).count());
   if (!settings) return null;
 
   const toggleDay = (d: Weekday) => {
@@ -29,7 +36,11 @@ export function SettingsScreen() {
   };
 
   const setRest = (sec: number) => updateSettings({ restTimerSec: Math.min(600, Math.max(15, sec)) });
-  const codeOf = (id: string) => templates?.find((t) => t.id === id)?.code ?? '?';
+  const active = (templates ?? []).filter((t) => !t.deletedAt);
+  const rotation = cleanRotation(settings.rotation, active);
+  const byId = new Map(active.map((t) => [t.id, t]));
+  const inRotation = rotation.map((id) => byId.get(id)!);
+  const others = active.filter((t) => !rotation.includes(t.id));
 
   return (
     <div className="animate-rise-in">
@@ -120,11 +131,56 @@ export function SettingsScreen() {
         </button>
       </Section>
 
-      <Section title="Rotation">
-        <p className="rounded-2xl bg-surface px-4 py-3.5 font-medium tracking-wide">
-          {settings.rotation.map(codeOf).join('  →  ')}
+      <Section title="Workouts">
+        <ul className="space-y-2">
+          {inRotation.map((t, i) => (
+            <li key={t.id} className="flex items-center gap-1 rounded-2xl bg-surface pr-1">
+              <button
+                type="button"
+                onClick={() => navigate(`/workouts/${t.id}`)}
+                className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl px-4 py-2 text-left active:bg-surface-2"
+              >
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent-soft font-semibold text-accent">{t.code}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{t.name}</span>
+                  <span className="block text-xs text-muted">{t.exercises.length} exercises</span>
+                </span>
+              </button>
+              <MoveButtons
+                label={t.name}
+                onUp={i > 0 ? () => updateSettings({ rotation: moveItem(rotation, i, i - 1) }) : undefined}
+                onDown={i < inRotation.length - 1 ? () => updateSettings({ rotation: moveItem(rotation, i, i + 1) }) : undefined}
+              />
+            </li>
+          ))}
+          {others.map((t) => (
+            <li key={t.id}>
+              <LinkRow onClick={() => navigate(`/workouts/${t.id}`)} detail="Not in rotation">
+                <span className="font-medium">{t.code} · {t.name}</span>
+              </LinkRow>
+            </li>
+          ))}
+        </ul>
+        <button
+          type="button"
+          onClick={async () => navigate(`/workouts/${await createTemplate()}`)}
+          className="mt-2 h-12 w-full rounded-2xl border border-dashed border-line font-medium text-muted active:bg-surface"
+        >
+          + New workout
+        </button>
+        <p className="mt-2 text-xs text-muted">
+          Rotation: {inRotation.map((t) => t.code).join(' → ') || 'empty'}. The arrows change the order.
         </p>
-        <p className="mt-2 text-xs text-muted">Editing workouts, exercises and the rotation arrives in phase 4.</p>
+      </Section>
+
+      <Section title="Exercises">
+        <LinkRow onClick={() => navigate('/exercises')} detail={exerciseCount}>
+          <span className="font-medium">Exercise library</span>
+        </LinkRow>
+      </Section>
+
+      <Section title="Backup file">
+        <BackupCard />
       </Section>
     </div>
   );

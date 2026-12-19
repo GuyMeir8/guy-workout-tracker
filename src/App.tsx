@@ -7,6 +7,9 @@ import { SessionScreen } from './screens/SessionScreen';
 import { ReviewScreen } from './screens/ReviewScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ComingSoon } from './screens/ComingSoon';
+import { HistoryScreen } from './screens/HistoryScreen';
+import { ExerciseScreen, ExercisesScreen } from './screens/ExercisesScreen';
+import { WorkoutEditScreen } from './screens/WorkoutEditScreen';
 
 /** Applies the chosen theme to <html> and the browser's theme colour. */
 function useTheme() {
@@ -48,13 +51,16 @@ export function App() {
       <Routes>
         <Route element={<TabsLayout />}>
           <Route path="/" element={<TodayScreen />} />
-          <Route path="/history" element={<ComingSoon title="History" phase={4} />} />
+          <Route path="/history" element={<HistoryScreen />} />
           <Route path="/progress" element={<ComingSoon title="Progress" phase={5} />} />
           <Route path="/settings" element={<SettingsScreen />} />
         </Route>
         <Route element={<FullScreenLayout />}>
           <Route path="/session/:id" element={<SessionScreen />} />
           <Route path="/session/:id/review" element={<ReviewScreen />} />
+          <Route path="/exercises" element={<ExercisesScreen />} />
+          <Route path="/exercises/:id" element={<ExerciseScreen />} />
+          <Route path="/workouts/:id" element={<WorkoutEditScreen />} />
         </Route>
       </Routes>
     </HashRouter>
