@@ -1,6 +1,7 @@
 import { db } from './db';
 import { nowIso } from '../domain/ids';
 import { createSession } from '../domain/session';
+import { applyTargets } from '../domain/review';
 import { todayKey } from '../domain/dates';
 import type { ID, Session } from '../domain/types';
 
@@ -36,4 +37,21 @@ export async function startSession(templateId: ID): Promise<ID> {
 /** Soft-deletes a session (kept as a tombstone so deletions can sync later). */
 export function discardSession(id: ID): Promise<void> {
   return updateSession(id, (s) => ({ ...s, deletedAt: nowIso() }));
+}
+
+/**
+ * Saves the end-of-workout review: writes the chosen next targets into the
+ * workout plan and marks the session as reviewed, in one step.
+ * Pass an empty map to keep all targets as they are.
+ */
+export async function saveReview(sessionId: ID, targets: ReadonlyMap<ID, readonly number[]>): Promise<void> {
+  await db.transaction('rw', db.sessions, db.templates, async () => {
+    const session = await db.sessions.get(sessionId);
+    if (!session) return;
+    if (targets.size > 0) {
+      const template = await db.templates.get(session.templateId);
+      if (template) await db.templates.put(applyTargets(template, targets));
+    }
+    await db.sessions.put({ ...session, reviewedAt: nowIso() });
+  });
 }

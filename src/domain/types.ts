@@ -118,6 +118,8 @@ export interface Session extends Entity {
   notes?: string;
   /** Rate of perceived exertion, 1–10. */
   rpe?: number | null;
+  /** Set once the end-of-workout review saved (or skipped) the next targets. */
+  reviewedAt?: Timestamp | null;
 }
 
 // ---------------------------------------------------------------------------

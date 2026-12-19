@@ -4,6 +4,7 @@ import { BottomNav } from './components/BottomNav';
 import { useSettings } from './hooks/useAppData';
 import { TodayScreen } from './screens/TodayScreen';
 import { SessionScreen } from './screens/SessionScreen';
+import { ReviewScreen } from './screens/ReviewScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { ComingSoon } from './screens/ComingSoon';
 
@@ -53,6 +54,7 @@ export function App() {
         </Route>
         <Route element={<FullScreenLayout />}>
           <Route path="/session/:id" element={<SessionScreen />} />
+          <Route path="/session/:id/review" element={<ReviewScreen />} />
         </Route>
       </Routes>
     </HashRouter>

@@ -110,8 +110,9 @@ export function SessionScreen() {
 
   const finish = async () => {
     if (loggedSetCount(session) === 0) return setSheet({ kind: 'finishEmpty' });
-    await change((s) => finishSession(s));
-    navigate('/', { replace: true });
+    if (session.status !== 'completed') await change((s) => finishSession(s));
+    // The review suggests next targets; once saved, Done just goes home.
+    navigate(session.reviewedAt ? '/' : `/session/${session.id}/review`, { replace: true });
   };
 
   const discard = async () => {

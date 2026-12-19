@@ -1,0 +1,201 @@
+import { useMemo, useState } from 'react';
+import { Navigate, useNavigate, useParams } from 'react-router';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db/db';
+import { saveReview } from '../db/sessions';
+import { buildReview, sameTarget, type ReviewItem, type ReviewOutcome } from '../domain/review';
+import { formatResult, loggedSetCount } from '../domain/session';
+import { formatTarget } from '../domain/format';
+import type { Exercise, ID } from '../domain/types';
+import { TargetEditor } from '../components/TargetEditor';
+import { CheckIcon } from '../components/icons';
+
+const OUTCOME: Record<ReviewOutcome, { label: string; className: string }> = {
+  progressed: { label: 'Target hit', className: 'bg-accent-soft text-accent' },
+  missed: { label: 'Not every set hit', className: 'bg-amber-400/15 text-amber-400' },
+  not_done: { label: 'Not done', className: 'bg-surface-2 text-muted' },
+};
+
+function minutesBetween(from: string, to: string | null | undefined): number | null {
+  if (!to) return null;
+  return Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 60000));
+}
+
+function ReviewCard({
+  r,
+  value,
+  onChange,
+  readOnly,
+}: {
+  r: ReviewItem;
+  value: number[];
+  onChange: (next: number[]) => void;
+  readOnly: boolean;
+}) {
+  const { exercise, item, outcome } = r;
+  const hold = exercise.kind === 'hold';
+  const logged = item.sets.filter((s) => s.value != null || s.left != null || s.right != null);
+  const editable = !!r.templateExerciseId && !readOnly;
+  const edited = !sameTarget(value, r.suggested);
+
+  return (
+    <section className="rounded-3xl bg-surface p-4">
+      <div className="flex items-start justify-between gap-3">
+        <h3 className="font-semibold">{exercise.name}</h3>
+        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${OUTCOME[outcome].className}`}>
+          {OUTCOME[outcome].label}
+        </span>
+      </div>
+
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm">
+        <dt className="text-muted">Today</dt>
+        <dd className="tabular-nums">
+          {logged.length ? formatResult(item.sets, exercise.unilateral) : '—'}
+          {hold && logged.length ? ' s' : ''}
+        </dd>
+        <dt className="text-muted">Target</dt>
+        <dd className="tabular-nums">{formatTarget(item.target, exercise.kind, exercise.unilateral)}</dd>
+      </dl>
+
+      {editable ? (
+        <div className="mt-4">
+          <div className="mb-2 flex items-baseline justify-between">
+            <span className="text-sm font-medium">
+              Next time{exercise.unilateral ? ' (per side)' : ''}
+            </span>
+            {edited ? (
+              <button type="button" onClick={() => onChange(r.suggested)} className="h-8 text-sm font-medium text-accent">
+                Reset
+              </button>
+            ) : (
+              <span className="text-xs text-muted">
+                {outcome === 'progressed' ? `+${exercise.step}${hold ? ' s' : ''} suggested` : 'Same target'}
+              </span>
+            )}
+          </div>
+          <TargetEditor
+            label={`${exercise.name} next target`}
+            value={value}
+            onChange={onChange}
+            step={exercise.step}
+            unit={hold ? 's' : undefined}
+          />
+        </div>
+      ) : (
+        !readOnly && (
+          <p className="mt-3 text-xs text-muted">
+            {item.swappedFromExerciseId ? 'Swapped in for today' : 'Not part of this workout plan'}. Your plan stays the
+            same.
+          </p>
+        )
+      )}
+    </section>
+  );
+}
+
+/** Shown after "Finish workout": results and the suggested next targets. */
+export function ReviewScreen() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const [edits, setEdits] = useState<Record<ID, number[]>>({});
+  const [saving, setSaving] = useState(false);
+
+  const data = useLiveQuery(async () => {
+    const session = await db.sessions.get(id);
+    if (!session) return { session: undefined, template: undefined, exercises: [] as Exercise[] };
+    const [template, exercises] = await Promise.all([db.templates.get(session.templateId), db.exercises.toArray()]);
+    return { session, template, exercises };
+  }, [id]);
+
+  const review = useMemo(() => {
+    if (!data?.session) return [];
+    return buildReview(data.session, data.template, new Map(data.exercises.map((e) => [e.id, e])));
+  }, [data]);
+
+  if (data === undefined) return null;
+  const { session, template } = data;
+  if (!session || session.deletedAt) return <Navigate to="/" replace />;
+
+  const reviewed = !!session.reviewedAt;
+  const valueOf = (r: ReviewItem) => edits[r.item.id] ?? r.suggested;
+  const planItems = review.filter((r) => r.templateExerciseId);
+  const progressedCount = review.filter((r) => r.outcome === 'progressed').length;
+  const minutes = minutesBetween(session.startedAt, session.finishedAt);
+
+  const finish = async (keepTargets: boolean) => {
+    setSaving(true);
+    const targets = new Map<ID, number[]>();
+    if (!keepTargets) for (const r of planItems) targets.set(r.templateExerciseId!, valueOf(r));
+    await saveReview(session.id, targets);
+    navigate('/', { replace: true });
+  };
+
+  return (
+    <div className="animate-rise-in pb-10" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 2rem)' }}>
+      <div className="grid h-14 w-14 place-items-center rounded-2xl bg-accent-soft text-accent">
+        <CheckIcon width={28} height={28} />
+      </div>
+      <h1 className="mt-4 text-3xl font-semibold tracking-tight">Workout done</h1>
+      <p className="mt-1 text-muted">
+        {template ? `Workout ${template.code} · ${template.name}` : 'Workout'}
+        {minutes ? ` · ${minutes} min` : ''} · {loggedSetCount(session)} sets
+        {session.rpe ? ` · RPE ${session.rpe}` : ''}
+      </p>
+
+      {!reviewed && planItems.length > 0 && (
+        <p className="mt-5 rounded-2xl bg-surface px-4 py-3 text-sm">
+          {progressedCount > 0
+            ? `You hit the target on ${progressedCount} exercise${progressedCount > 1 ? 's' : ''}. Check the next targets below and adjust anything you like.`
+            : 'No targets moved up this time. You can still adjust the next targets below.'}
+        </p>
+      )}
+      {reviewed && (
+        <p className="mt-5 rounded-2xl bg-surface px-4 py-3 text-sm text-muted">Next targets were already saved for this workout.</p>
+      )}
+
+      <div className="mt-4 space-y-3">
+        {review.map((r) => (
+          <ReviewCard
+            key={r.item.id}
+            r={r}
+            readOnly={reviewed}
+            value={valueOf(r)}
+            onChange={(next) => setEdits((e) => ({ ...e, [r.item.id]: next }))}
+          />
+        ))}
+      </div>
+
+      <div className="mt-6 space-y-2">
+        {reviewed || planItems.length === 0 ? (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => (reviewed ? navigate('/', { replace: true }) : finish(true))}
+            className="h-14 w-full rounded-2xl bg-accent text-base font-semibold text-accent-fg active:opacity-90"
+          >
+            Done
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => finish(false)}
+              className="h-14 w-full rounded-2xl bg-accent text-base font-semibold text-accent-fg active:opacity-90 disabled:opacity-60"
+            >
+              Save next targets
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => finish(true)}
+              className="h-12 w-full rounded-2xl font-medium text-muted active:bg-surface"
+            >
+              Keep current targets
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
