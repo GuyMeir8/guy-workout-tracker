@@ -38,3 +38,18 @@ set is logged. Days without training don't matter.
 unilateral exercises), add one step (default 1 rep / 5 s) to the last set
 below the highest value: 4,4,4 → 4,4,5 → 4,5,5 → 5,5,5. Otherwise keep the
 target. Targets can always be edited by hand.
+
+## Backup & sync
+
+Settings → **Sign in with Google** backs everything up to Firebase (project
+`workout-tracker-b837c`, free Spark plan) and keeps devices in sync.
+
+- Data lives at `users/{uid}/{table}/{id}` in Firestore. The security rules
+  allow a signed-in person to read and write only their own `users/{uid}`.
+- The phone's IndexedDB stays the source the app reads from, so everything
+  works offline. Local writes are marked dirty (`src/db/syncTracking.ts`) and
+  uploaded shortly after; downloads merge with "newest change wins"
+  (`src/sync/merge.ts`).
+- First sign-in on a device that only has the starter routine loads the
+  account's data instead. Signing out uploads pending changes, then removes the
+  account's data from the device.

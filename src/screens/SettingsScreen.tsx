@@ -5,6 +5,7 @@ import { updateSettings, useSettings } from '../hooks/useAppData';
 import { WEEKDAY_SHORT } from '../domain/dates';
 import type { Theme, Weekday } from '../domain/types';
 import { MinusIcon, PlusIcon } from '../components/icons';
+import { SyncCard } from '../components/SyncCard';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -33,6 +34,10 @@ export function SettingsScreen() {
   return (
     <div className="animate-rise-in">
       <h1 className="text-3xl font-semibold tracking-tight">Settings</h1>
+
+      <Section title="Backup & sync">
+        <SyncCard />
+      </Section>
 
       <Section title="Appearance">
         <div className="grid grid-cols-2 gap-1 rounded-2xl bg-surface p-1">

@@ -7,6 +7,7 @@ import type {
   WeightEntry,
   WorkoutTemplate,
 } from '../domain/types';
+import { installSyncTracking } from './syncTracking';
 
 /**
  * Local IndexedDB database.
@@ -33,6 +34,7 @@ export class WorkoutDB extends Dexie {
       weights: 'id, &date',
       settings: 'id',
     });
+    installSyncTracking(this);
   }
 }
 
