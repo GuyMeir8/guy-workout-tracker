@@ -6,7 +6,7 @@ import { TodayScreen } from './screens/TodayScreen';
 import { SessionScreen } from './screens/SessionScreen';
 import { ReviewScreen } from './screens/ReviewScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
-import { ComingSoon } from './screens/ComingSoon';
+import { ExerciseProgressScreen, ProgressScreen } from './screens/ProgressScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { ExerciseScreen, ExercisesScreen } from './screens/ExercisesScreen';
 import { WorkoutEditScreen } from './screens/WorkoutEditScreen';
@@ -52,7 +52,7 @@ const router = createHashRouter(
       <Route element={<TabsLayout />}>
         <Route path="/" element={<TodayScreen />} />
         <Route path="/history" element={<HistoryScreen />} />
-        <Route path="/progress" element={<ComingSoon title="Progress" phase={5} />} />
+        <Route path="/progress" element={<ProgressScreen />} />
         <Route path="/settings" element={<SettingsScreen />} />
       </Route>
       <Route element={<FullScreenLayout />}>
@@ -61,6 +61,7 @@ const router = createHashRouter(
         <Route path="/exercises" element={<ExercisesScreen />} />
         <Route path="/exercises/:id" element={<ExerciseScreen />} />
         <Route path="/workouts/:id" element={<WorkoutEditScreen />} />
+        <Route path="/progress/:id" element={<ExerciseProgressScreen />} />
         <Route path="/own-firebase" element={<OwnFirebaseScreen />} />
       </Route>
     </>,
