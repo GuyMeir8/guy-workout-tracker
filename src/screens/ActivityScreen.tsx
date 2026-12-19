@@ -82,6 +82,8 @@ export function ActivityScreen() {
   const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
   const setField = (key: string, v: string) => set({ fields: { ...draft.fields, [key]: v } });
 
+  // Seconds only matter for pace; yoga and the like are logged in minutes.
+  const showSec = type.fields.some((f) => f.key === 'distanceKm') || !!draft.sec;
   const km = type.fields.some((f) => f.key === 'distanceKm') ? parseNum(draft.fields.distanceKm ?? '') : NaN;
   const pace = Number.isFinite(km) ? paceSecPerKm(durationSec, km) : null;
 
@@ -163,6 +165,7 @@ export function ActivityScreen() {
               />
               <span className="text-sm text-muted">min</span>
             </label>
+            {showSec && (
             <label className="flex flex-1 items-center gap-2">
               <input
                 aria-label="Seconds"
@@ -174,6 +177,7 @@ export function ActivityScreen() {
               />
               <span className="text-sm text-muted">sec</span>
             </label>
+            )}
           </div>
         </div>
 
