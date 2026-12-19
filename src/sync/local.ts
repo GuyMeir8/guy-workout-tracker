@@ -76,7 +76,7 @@ export async function collectDirty(db: WorkoutDB): Promise<DirtyItem[]> {
   const out: DirtyItem[] = [];
   for (const table of SYNCED_TABLES) {
     const rows = await tableOf(db, table)
-      .filter((r) => r._dirty === 1)
+      .filter((r) => r._dirty !== 0) // includes records saved before sync existed
       .toArray();
     for (const record of rows) out.push({ table, record });
   }

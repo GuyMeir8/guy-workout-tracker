@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WorkoutDB } from '../db/db';
 import { ensureSeeded } from '../db/seed';
-import { onLocalChange, stripSyncMeta } from '../db/syncTracking';
+import { markSyncTransaction, onLocalChange, stripSyncMeta } from '../db/syncTracking';
 import { firstSyncAction, shouldApplyRemote } from './merge';
 import { applyRemote, clearLocal, collectDirty, localHasUserData, markUploaded, replaceAll, type RemoteRecord } from './local';
 
@@ -32,6 +32,10 @@ describe('merge rules', () => {
   it('with unsaved local changes, the newest change wins', () => {
     expect(shouldApplyRemote(rec(T1, 1), rec(T2))).toBe(true);
     expect(shouldApplyRemote(rec(T2, 1), rec(T1))).toBe(false);
+  });
+  it('treats a local record with no sync mark (saved before sync existed) as not uploaded', () => {
+    expect(shouldApplyRemote(rec(T2), rec(T1))).toBe(false);
+    expect(shouldApplyRemote(rec(T1), rec(T2))).toBe(true);
   });
   it('first sync replaces only a starter-only device when the account has data', () => {
     expect(firstSyncAction({ remoteHasData: true, localHasUserData: false })).toBe('replace');
@@ -89,6 +93,17 @@ describe('local sync operations', () => {
     const written = await applyRemote(db, 'weights', [{ id: 'w1', date: '2026-12-01', kg: 80, updatedAt: T1, createdAt: T1 }]);
     expect(written).toBe(0);
     expect((await db.weights.get('w1'))!.kg).toBe(79);
+  });
+
+  it('uploads records saved before sync existed', async () => {
+    await db.transaction('rw', db.exercises, async (tx) => {
+      markSyncTransaction(tx); // write without the sync mark, like the old app did
+      await db.exercises.add({ id: 'old', name: 'Push-ups', kind: 'reps', unilateral: false, step: 1, archived: false, createdAt: T1, updatedAt: T1 });
+    });
+    const dirty = await collectDirty(db);
+    expect(dirty.map((d) => d.record.id)).toEqual(['old']);
+    await markUploaded(db, dirty);
+    expect(await collectDirty(db)).toEqual([]);
   });
 
   it('marks uploaded records clean, but keeps ones edited during the upload dirty', async () => {

@@ -5,7 +5,8 @@ import { nowIso } from '../domain/ids';
  * Change tracking for sync.
  *
  * Every record written by the app itself is stamped with:
- * - `_dirty: 1`: not uploaded yet;
+ * - `_dirty: 1`: not uploaded yet (records with no mark, saved before sync
+ *   existed, count as not uploaded too; only `_dirty: 0` means uploaded);
  * - `_rev`: a counter that goes up on every local write, so the uploader
  *   can tell whether a record changed again while it was being uploaded;
  * - a fresh `updatedAt`, used to settle conflicts (newest wins).

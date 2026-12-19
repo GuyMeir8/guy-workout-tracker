@@ -13,7 +13,9 @@ export type SyncRecord = SyncMeta & { id: string; updatedAt: string };
  */
 export function shouldApplyRemote(local: SyncRecord | undefined, remote: SyncRecord): boolean {
   if (!local) return true;
-  if (local._dirty !== 1) return remote.updatedAt !== local.updatedAt;
+  // Only records explicitly marked uploaded (0) count as clean; records saved
+  // before sync existed have no mark and are treated as not uploaded.
+  if (local._dirty === 0) return remote.updatedAt !== local.updatedAt;
   return remote.updatedAt > local.updatedAt;
 }
 
