@@ -35,7 +35,7 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss }: RestTime
       role="timer"
       aria-live="off"
     >
-      <div className="relative mx-auto max-w-md overflow-hidden rounded-2xl border border-line bg-surface-2 shadow-2xl shadow-black/40">
+      <div className="relative mx-auto max-w-md overflow-hidden rounded-2xl border border-edge bg-surface-2 shadow-2xl shadow-black/40">
         <div
           className="absolute inset-y-0 left-0 bg-accent-soft"
           style={{ width: `${progress * 100}%`, transition: 'width 250ms linear' }}

@@ -21,7 +21,7 @@ const workoutTitle = (t: WorkoutTemplate) => `Workout ${t.code}`;
 const primaryButton =
   'h-14 w-full rounded-2xl bg-accent text-base font-semibold text-accent-fg transition-opacity active:opacity-90 disabled:opacity-40';
 const secondaryButton =
-  'h-14 w-full rounded-2xl border border-line text-base font-medium transition-colors active:bg-surface-2';
+  'h-14 w-full rounded-2xl border border-edge text-base font-medium transition-colors active:bg-surface-2';
 
 export function TodayScreen() {
   const navigate = useNavigate();

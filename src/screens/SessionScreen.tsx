@@ -201,7 +201,7 @@ export function SessionScreen() {
                       >
                         <span
                           className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg border transition-colors ${
-                            done ? 'border-accent bg-accent text-accent-fg' : 'border-line'
+                            done ? 'border-accent bg-accent text-accent-fg' : 'border-edge'
                           }`}
                         >
                           {done && <CheckIcon width={16} height={16} />}
@@ -246,7 +246,7 @@ export function SessionScreen() {
         <button
           type="button"
           onClick={() => setSheet({ kind: 'add' })}
-          className="h-14 w-full rounded-3xl border border-dashed border-line font-medium text-muted active:bg-surface"
+          className="h-14 w-full rounded-3xl border border-dashed border-edge font-medium text-muted active:bg-surface"
         >
           + Add exercise
         </button>

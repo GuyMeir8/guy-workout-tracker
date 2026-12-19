@@ -61,7 +61,7 @@ function WarmupAmountInput({ item, onChange }: { item: WarmupItem; onChange: (de
         onChange={(e) => setText(e.target.value.replace(/\D/g, '').slice(0, 4))}
         onBlur={() => commitValue(text)}
         onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-        className="h-11 w-16 shrink-0 rounded-xl border border-line bg-surface-2 text-center text-base tabular-nums focus:border-accent focus:outline-none"
+        className="h-11 w-16 shrink-0 rounded-xl border border-edge bg-surface-2 text-center text-base tabular-nums focus:border-accent focus:outline-none"
       />
       <select
         aria-label={`${item.label} unit`}
@@ -70,7 +70,7 @@ function WarmupAmountInput({ item, onChange }: { item: WarmupItem; onChange: (de
           const o = UNIT_OPTIONS.find((x) => x.key === e.target.value)!;
           onChange(formatWarmupAmount({ value: amount.value ?? DEFAULT_WARMUP_AMOUNT.value, unit: o.unit, perSide: o.perSide }));
         }}
-        className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface-2 px-2 text-base focus:border-accent focus:outline-none"
+        className="h-11 min-w-0 flex-1 rounded-xl border border-edge bg-surface-2 px-2 text-base focus:border-accent focus:outline-none"
       >
         {UNIT_OPTIONS.map((o) => (
           <option key={o.key} value={o.key}>
@@ -107,7 +107,7 @@ function NewExerciseForm({ onCreate, onCancel }: { onCreate: (id: string, kind: 
         placeholder="Name, e.g. Lunges"
         value={name}
         onChange={(e) => setName(e.target.value)}
-        className="h-12 w-full rounded-xl border border-line bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none"
+        className="h-12 w-full rounded-xl border border-edge bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none"
       />
       <Segmented<ExerciseKind>
         value={kind}
@@ -375,7 +375,7 @@ export function WorkoutEditScreen() {
         <button
           type="button"
           onClick={() => setSheet('create')}
-          className="mb-2 h-14 w-full rounded-2xl border border-dashed border-line px-4 text-left font-medium text-accent active:bg-surface-2"
+          className="mb-2 h-14 w-full rounded-2xl border border-dashed border-edge px-4 text-left font-medium text-accent active:bg-surface-2"
         >
           + Create a new exercise
         </button>

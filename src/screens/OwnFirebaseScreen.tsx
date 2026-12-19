@@ -148,7 +148,7 @@ export function OwnFirebaseScreen() {
         autoCapitalize="off"
         autoCorrect="off"
         placeholder={'const firebaseConfig = {\n  apiKey: "…",\n  authDomain: "…",\n  projectId: "…",\n  …\n};'}
-        className="w-full resize-none rounded-2xl border border-line bg-surface-2 px-4 py-3 font-mono text-xs leading-5 placeholder:text-muted focus:border-accent focus:outline-none"
+        className="w-full resize-none rounded-2xl border border-edge bg-surface-2 px-4 py-3 font-mono text-xs leading-5 placeholder:text-muted focus:border-accent focus:outline-none"
       />
       {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
       <button

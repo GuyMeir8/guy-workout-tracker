@@ -182,7 +182,7 @@ export function TrainingCalendar({
                         : undefined
                     }
                     className={`aspect-square w-full rounded-[3px] ${
-                      d.future ? 'invisible' : d.count ? 'bg-workout' : d.activities ? 'bg-activity' : 'bg-surface-2'
+                      d.future ? 'invisible' : d.count ? 'bg-workout' : d.activities ? 'bg-activity' : 'border-0 bg-surface-2'
                     } ${d.date === sel ? 'ring-2 ring-fg ring-offset-1 ring-offset-bg' : d.date === today ? 'ring-1 ring-muted' : ''}`}
                   />
                 ))}

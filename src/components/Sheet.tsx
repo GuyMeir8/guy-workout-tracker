@@ -29,7 +29,7 @@ export function Sheet({ open, title, onClose, children }: SheetProps) {
         onClick={onClose}
       />
       <div
-        className="animate-sheet-in relative w-full max-w-md rounded-t-3xl border-t border-line bg-surface px-5 pt-3"
+        className="animate-sheet-in relative w-full max-w-md rounded-t-3xl border-x-0 border-b-0 bg-surface px-5 pt-3"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 1.25rem)' }}
       >
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line" />

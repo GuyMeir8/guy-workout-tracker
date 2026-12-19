@@ -6,7 +6,9 @@
   --bg: #0b0b0f;
   --surface: #15151b;
   --surface-2: #1e1e26;
-  --line: #262630;
+  --line: #2c2c37;
+  /* Outline around cards, buttons and inputs: clearly visible on bg and surface. */
+  --edge: #44444f;
   --fg: #f4f4f5;
   --muted: #8b8b97;
   --accent: #34d399; /* emerald */
@@ -22,7 +24,8 @@
   --bg: #f6f6f7;
   --surface: #ffffff;
   --surface-2: #efeff2;
-  --line: #e3e3e8;
+  --line: #dcdce2;
+  --edge: #c4c4cd;
   --fg: #111114;
   --muted: #6b6b76;
   --accent: #059669; /* darker emerald for contrast on white */
@@ -38,6 +41,7 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-line: var(--line);
+  --color-edge: var(--edge);
   --color-fg: var(--fg);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
@@ -115,5 +119,21 @@ button {
   *::after {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
+  }
+}
+
+/*
+ * Every card, row, button and input drawn on a surface gets an outline, so
+ * elements stand apart from the background and from each other.
+ * In the base layer, so an explicit border utility (e.g. border-0,
+ * border-accent) still wins.
+ */
+@layer base {
+  .bg-surface,
+  .bg-surface-2 {
+    border: 1px solid var(--edge);
+  }
+  .bg-accent-soft {
+    border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
   }
 }

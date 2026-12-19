@@ -164,7 +164,7 @@ export function SettingsScreen() {
         <button
           type="button"
           onClick={async () => navigate(`/workouts/${await createTemplate()}`)}
-          className="mt-2 h-12 w-full rounded-2xl border border-dashed border-line font-medium text-muted active:bg-surface"
+          className="mt-2 h-12 w-full rounded-2xl border border-dashed border-edge font-medium text-muted active:bg-surface"
         >
           + New workout
         </button>

@@ -143,7 +143,7 @@ function SetRow({ index, set, target, exercise, draft, onDraft, onLog, onClear, 
   return (
     <li
       className={`flex items-center gap-2 rounded-2xl py-1.5 pr-1.5 pl-3 transition-colors ${
-        logged ? 'bg-accent-soft' : 'bg-bg/40'
+        logged ? 'bg-accent-soft' : 'border border-edge bg-bg/40'
       }`}
     >
       <span className={`w-4 text-sm font-semibold tabular-nums ${logged ? 'text-accent' : 'text-muted'}`}>
@@ -178,7 +178,7 @@ function SetRow({ index, set, target, exercise, draft, onDraft, onLog, onClear, 
         aria-pressed={logged}
         onClick={() => (logged ? onClear() : onLog(current))}
         className={`grid h-12 w-14 shrink-0 place-items-center self-stretch rounded-xl transition-all active:scale-95 ${
-          logged ? 'bg-accent text-accent-fg' : 'border border-line text-muted'
+          logged ? 'bg-accent text-accent-fg' : 'border border-edge text-muted'
         }`}
       >
         <CheckIcon />

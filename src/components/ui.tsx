@@ -89,7 +89,7 @@ export function TextInput({
         commit();
       }}
       onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-      className={`h-12 ${/(^|\s)w-/.test(className) ? '' : 'w-full'} min-w-0 rounded-xl border border-line bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none ${className}`}
+      className={`h-12 ${/(^|\s)w-/.test(className) ? '' : 'w-full'} min-w-0 rounded-xl border border-edge bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none ${className}`}
     />
   );
 }

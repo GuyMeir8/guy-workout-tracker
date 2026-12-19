@@ -82,7 +82,7 @@ export function ExercisesScreen() {
             placeholder="Name, e.g. Lunges"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="h-12 w-full rounded-xl border border-line bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none"
+            className="h-12 w-full rounded-xl border border-edge bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none"
           />
           <button
             type="submit"

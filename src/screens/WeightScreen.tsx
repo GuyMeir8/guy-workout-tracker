@@ -72,7 +72,7 @@ export function WeightSheet({
         <button type="button" aria-label="Decrease by 0.1 kg" onClick={() => nudge(-0.1)} className={stepButton}>
           <MinusIcon />
         </button>
-        <label className="flex h-14 min-w-0 flex-1 items-center justify-center gap-1 rounded-2xl border border-line bg-surface-2 px-3 focus-within:border-accent">
+        <label className="flex h-14 min-w-0 flex-1 items-center justify-center gap-1 rounded-2xl border border-edge bg-surface-2 px-3 focus-within:border-accent">
           <input
             aria-label="Weight in kg"
             inputMode="decimal"

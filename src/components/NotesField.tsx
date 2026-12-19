@@ -49,7 +49,7 @@ export function NotesField({ value, onSave, placeholder, label }: NotesFieldProp
         timer.current = window.setTimeout(() => save(v), 500);
       }}
       onBlur={() => save(text)}
-      className="w-full resize-none rounded-2xl border border-line bg-surface-2 px-4 py-3 text-base placeholder:text-muted focus:border-accent focus:outline-none"
+      className="w-full resize-none rounded-2xl border border-edge bg-surface-2 px-4 py-3 text-base placeholder:text-muted focus:border-accent focus:outline-none"
     />
   );
 }

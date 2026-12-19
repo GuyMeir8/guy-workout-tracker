@@ -32,7 +32,7 @@ function toDraft(a: Pick<Activity, 'typeId' | 'date' | 'durationSec' | 'data' | 
 const parseNum = (s: string) => Number(s.replace(',', '.'));
 
 const inputClass =
-  'h-12 w-full min-w-0 rounded-xl border border-line bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none';
+  'h-12 w-full min-w-0 rounded-xl border border-edge bg-surface-2 px-3 text-base placeholder:text-muted focus:border-accent focus:outline-none';
 
 /** Log a new activity (`/activity/new?type=run`) or edit one (`/activity/:id`). */
 export function ActivityScreen() {
@@ -209,7 +209,7 @@ export function ActivityScreen() {
             value={draft.notes}
             rows={3}
             onChange={(e) => set({ notes: e.target.value })}
-            className="w-full resize-none rounded-xl border border-line bg-surface-2 px-3 py-2.5 text-base focus:border-accent focus:outline-none"
+            className="w-full resize-none rounded-xl border border-edge bg-surface-2 px-3 py-2.5 text-base focus:border-accent focus:outline-none"
           />
         </div>
 
