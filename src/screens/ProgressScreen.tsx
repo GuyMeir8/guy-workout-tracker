@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { differenceInCalendarDays, format, parseISO } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { db } from '../db/db';
 import { todayKey } from '../domain/dates';
 import { formatResult } from '../domain/session';
-import { activitySummary } from '../domain/activities';
+import { activitySummary, activityType } from '../domain/activities';
+import { ActivityIcon } from '../components/activityIcons';
 import { currentWeight } from '../domain/weight';
 import {
   activityCountByDate,
@@ -79,8 +80,17 @@ export function ProgressScreen() {
   const byDate = countByDate(data.sessions);
   const activitiesByDate = activityCountByDate(data.activities);
   const weeks = weeksBetween(from, today);
-  const days = differenceInCalendarDays(parseISO(today), parseISO(from)) + 1;
-  const perWeek = Math.round((sessions.length / days) * 7 * 10) / 10;
+  // Sessions in the period by kind, most first; kinds you didn't do are left out.
+  const kinds = new Map<string, number>();
+  for (const a of activities) kinds.set(a.typeId, (kinds.get(a.typeId) ?? 0) + 1);
+  const breakdown = [
+    ...(sessions.length ? [{ key: 'strength', icon: 'strength', name: 'Resistance training', n: sessions.length }] : []),
+    ...[...kinds].map(([id, n]) => {
+      const t = activityType(id);
+      return { key: id, icon: t.icon, name: t.name, n };
+    }),
+  ].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  const total = sessions.length + activities.length;
   const unit = barUnitFor(from, today);
   const runs = activities.filter((a) => a.typeId === 'run').length;
 
@@ -114,10 +124,24 @@ export function ProgressScreen() {
         <RangePicker value={range} onChange={setRange} />
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        <Stat label={`Workout${sessions.length === 1 ? '' : 's'}`} value={sessions.length} />
-        <Stat label="Per week" value={perWeek} />
-        <Stat label={`Activit${activities.length === 1 ? 'y' : 'ies'}`} value={activities.length} />
+      <div className="mt-3 flex items-center gap-4 rounded-2xl bg-surface px-4 py-3">
+        <div className="shrink-0 pr-4 text-center">
+          <div className="text-4xl font-semibold tabular-nums">{total}</div>
+          <div className="text-xs text-muted">{total === 1 ? 'session' : 'sessions'}</div>
+        </div>
+        {breakdown.length > 0 ? (
+          <ul className="min-w-0 flex-1 space-y-1.5 border-l border-line pl-4">
+            {breakdown.map((b) => (
+              <li key={b.key} className="flex items-center gap-2 text-sm">
+                <ActivityIcon icon={b.icon} size={16} className="shrink-0 text-muted" />
+                <span className="min-w-0 flex-1 truncate">{b.name}</span>
+                <span className="font-semibold tabular-nums">{b.n}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="flex-1 border-l border-line pl-4 text-sm text-muted">Nothing logged in this period yet.</p>
+        )}
       </div>
       <p className="mt-2 text-xs text-muted">
         {range === 'All' ? 'All time' : `The ${RANGE_NAMES[range]}`}: {format(parseISO(from), 'MMM d, yyyy')} – today
