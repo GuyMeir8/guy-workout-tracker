@@ -6,8 +6,7 @@ import { createExercise, deleteTemplate, updateExercise } from "../db/edit";
 import {
   addTemplateExercise,
   addWarmup,
-  moveTemplateExercise,
-  moveWarmup,
+  moveItem,
   removeTemplateExercise,
   removeWarmup,
   setTemplateTarget,
@@ -31,8 +30,8 @@ import { ExercisePicker } from "../components/ExercisePicker";
 import { Sheet } from "../components/Sheet";
 import { TargetEditor } from "../components/TargetEditor";
 import { NumberInput } from "../components/NumberInput";
+import { SortableList } from "../components/SortableList";
 import {
-  MoveButtons,
   PageHeader,
   SectionTitle,
   Segmented,
@@ -41,6 +40,8 @@ import {
   useGoBack,
 } from "../components/ui";
 
+const addButton =
+  "mt-2 h-11 w-full rounded-2xl border border-dashed border-edge text-sm font-medium text-accent active:bg-accent-soft";
 const removeButton =
   "grid h-10 w-9 shrink-0 place-items-center rounded-lg text-xl leading-none text-muted active:bg-line active:text-red-400";
 
@@ -327,34 +328,23 @@ export function WorkoutEditScreen() {
         />
       </div>
 
-      <SectionTitle
-        action={
-          <button
-            type="button"
-            onClick={() =>
-              change((x) =>
-                addWarmup(
-                  x,
-                  "New item",
-                  formatWarmupAmount(DEFAULT_WARMUP_AMOUNT),
-                ),
-              )
-            }
-            className="h-9 text-sm font-medium text-accent"
-          >
-            + Add
-          </button>
-        }
-      >
-        Warm-up
-      </SectionTitle>
+      <SectionTitle>Warm-up</SectionTitle>
       {t.warmup.length === 0 && (
         <p className="text-sm text-muted">No warm-up.</p>
       )}
-      <ul className="space-y-2">
-        {t.warmup.map((w, i) => (
-          <li key={w.id} className="space-y-1.5 rounded-2xl bg-surface p-2">
+      <SortableList
+        items={t.warmup}
+        getKey={(w) => w.id}
+        getLabel={(w) => w.label}
+        onMove={(from, to) =>
+          change((x) => ({ ...x, warmup: moveItem(x.warmup, from, to) }))
+        }
+        className="space-y-2"
+        itemClassName="space-y-1.5 rounded-2xl bg-surface p-2"
+        renderItem={(w, handle) => (
+          <>
             <div className="flex items-center gap-0.5">
+              {handle}
               <TextInput
                 label="Warm-up item"
                 value={w.label}
@@ -363,19 +353,6 @@ export function WorkoutEditScreen() {
                   change((x) => updateWarmup(x, w.id, label, w.detail))
                 }
                 className="h-11"
-              />
-              <MoveButtons
-                label={w.label}
-                onUp={
-                  i > 0
-                    ? () => change((x) => moveWarmup(x, w.id, -1))
-                    : undefined
-                }
-                onDown={
-                  i < t.warmup.length - 1
-                    ? () => change((x) => moveWarmup(x, w.id, 1))
-                    : undefined
-                }
               />
               <button
                 type="button"
@@ -386,72 +363,75 @@ export function WorkoutEditScreen() {
                 ×
               </button>
             </div>
-            <WarmupAmountInput
-              item={w}
-              onChange={(detail) =>
-                change((x) => updateWarmup(x, w.id, w.label, detail))
-              }
-            />
-          </li>
-        ))}
-      </ul>
-
-      <SectionTitle
-        action={
-          <button
-            type="button"
-            onClick={() => setSheet("add")}
-            className="h-9 text-sm font-medium text-accent"
-          >
-            + Add
-          </button>
+            <div className="pl-9">
+              <WarmupAmountInput
+                item={w}
+                onChange={(detail) =>
+                  change((x) => updateWarmup(x, w.id, w.label, detail))
+                }
+              />
+            </div>
+          </>
+        )}
+      />
+      <button
+        type="button"
+        onClick={() =>
+          change((x) =>
+            addWarmup(x, "New item", formatWarmupAmount(DEFAULT_WARMUP_AMOUNT)),
+          )
         }
+        className={addButton}
       >
-        Exercises
-      </SectionTitle>
+        + Add warm-up item
+      </button>
+
+      <SectionTitle>Exercises</SectionTitle>
       {t.exercises.length === 0 && (
         <p className="text-sm text-muted">No exercises yet.</p>
       )}
-      <ul className="space-y-2">
-        {t.exercises.map((row, i) => {
+      <SortableList
+        items={t.exercises}
+        getKey={(row) => row.id}
+        getLabel={(row) => exerciseById.get(row.exerciseId)?.name ?? "exercise"}
+        onMove={(from, to) => {
+          setOpen(null);
+          change((x) => ({ ...x, exercises: moveItem(x.exercises, from, to) }));
+        }}
+        className="space-y-2"
+        itemClassName="rounded-2xl bg-surface p-2"
+        renderItem={(row, handle) => {
           const e = exerciseById.get(row.exerciseId);
-          if (!e) return null;
-          const expanded = open === row.id;
+          const name = e?.name ?? "Deleted exercise";
+          const expanded = !!e && open === row.id;
           return (
-            <li key={row.id} className="rounded-2xl bg-surface p-2">
+            <>
               <div className="flex items-center gap-1">
+                {handle}
                 <button
                   type="button"
                   aria-expanded={expanded}
+                  disabled={!e}
                   onClick={() => setOpen(expanded ? null : row.id)}
-                  className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-2 text-left active:bg-surface-2"
+                  className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-1 text-left active:bg-surface-2"
                 >
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{e.name}</span>
-                    <span className="block text-sm text-muted tabular-nums">
-                      {formatTarget(row.target, e.kind, e.unilateral)}
+                    <span className="block truncate font-medium">{name}</span>
+                    {e && (
+                      <span className="block text-sm text-muted tabular-nums">
+                        {formatTarget(row.target, e.kind, e.unilateral)}
+                      </span>
+                    )}
+                  </span>
+                  {e && (
+                    <span className="shrink-0 text-sm font-medium text-accent">
+                      {expanded ? "Done" : "Edit"}
                     </span>
-                  </span>
-                  <span className="shrink-0 text-sm font-medium text-accent">
-                    {expanded ? "Done" : "Edit"}
-                  </span>
+                  )}
                 </button>
-                <MoveButtons
-                  label={e.name}
-                  onUp={
-                    i > 0
-                      ? () => change((x) => moveTemplateExercise(x, row.id, -1))
-                      : undefined
-                  }
-                  onDown={
-                    i < t.exercises.length - 1
-                      ? () => change((x) => moveTemplateExercise(x, row.id, 1))
-                      : undefined
-                  }
-                />
                 <button
                   type="button"
-                  aria-label={`Remove ${e.name}`}
+                  aria-label={`Remove ${name}`}
                   onClick={() =>
                     change((x) => removeTemplateExercise(x, row.id))
                   }
@@ -460,7 +440,7 @@ export function WorkoutEditScreen() {
                   ×
                 </button>
               </div>
-              {expanded && (
+              {e && expanded && (
                 <div className="px-2 pt-2 pb-1">
                   <p className="mb-2 text-sm text-muted">
                     Target{e.unilateral ? " per side" : ""}
@@ -476,10 +456,17 @@ export function WorkoutEditScreen() {
                   />
                 </div>
               )}
-            </li>
+            </>
           );
-        })}
-      </ul>
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => setSheet("add")}
+        className={addButton}
+      >
+        + Add exercise
+      </button>
 
       <button
         type="button"
