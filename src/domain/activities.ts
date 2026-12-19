@@ -56,7 +56,7 @@ export const ACTIVITY_TYPES: ActivityType[] = [
         key: 'style',
         label: 'Style',
         kind: 'text',
-        suggestions: ['Vinyasa', 'Hatha', 'Yin', 'Power', 'Ashtanga', 'Stretching'],
+        suggestions: ['Vinyasa', 'Hatha', 'Iyengar', 'Yin', 'Power', 'Ashtanga', 'Stretching'],
       },
     ],
     details: (a) => (typeof a.data.style === 'string' && a.data.style ? [a.data.style] : []),
