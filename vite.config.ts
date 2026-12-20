@@ -35,6 +35,8 @@ export default defineConfig({
       workbox: {
         // Cache the whole app so it works fully offline.
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        // Opens the app when a timer notification is tapped.
+        importScripts: ['sw-timer.js'],
       },
     }),
   ],

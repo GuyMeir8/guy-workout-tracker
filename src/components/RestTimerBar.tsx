@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { alarm } from '../lib/feedback';
+import { scheduleCue, vibrateCue } from '../lib/feedback';
+import { askNotificationPermission, notificationsSupported, setBackgroundTimer } from '../lib/backgroundTimer';
 import { formatClock, useNow } from '../hooks/useNow';
 
 interface RestTimerBarProps {
@@ -11,17 +12,43 @@ interface RestTimerBarProps {
   onDismiss: () => void;
 }
 
-/** Floating rest countdown. Beeps and vibrates at zero, then hides itself. */
+const ASKED_KEY = 'timerAlerts.asked';
+
+/**
+ * Floating rest countdown. Beeps and vibrates at zero, then hides itself.
+ * While you're in another app it shows as a phone notification and still
+ * beeps at zero.
+ */
 export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss }: RestTimerBarProps) {
   const now = useNow(250);
   const remaining = (endsAt - now) / 1000;
   const done = remaining <= 0;
   const alarmedFor = useRef<number | null>(null);
+  const [askAlerts, setAskAlerts] = useState(
+    () => notificationsSupported() && Notification.permission === 'default' && !localStorage.getItem(ASKED_KEY),
+  );
+
+  // The end beep is queued ahead (so it plays even in the background), plus the notification.
+  useEffect(() => {
+    if (endsAt <= Date.now()) return;
+    const cancel = scheduleCue('alarm', endsAt);
+    setBackgroundTimer({ label: 'Rest', endsAt, doneTitle: 'Rest done – go!', doneBody: 'Time for your next set.' });
+    return () => {
+      cancel();
+      setBackgroundTimer(null);
+    };
+  }, [endsAt]);
+
+  const answerAlerts = async (allow: boolean) => {
+    localStorage.setItem(ASKED_KEY, '1');
+    setAskAlerts(false);
+    if (allow) await askNotificationPermission();
+  };
 
   useEffect(() => {
     if (!done || alarmedFor.current === endsAt) return;
     alarmedFor.current = endsAt;
-    alarm();
+    vibrateCue('alarm');
     const id = window.setTimeout(onDismiss, 4000);
     return () => window.clearTimeout(id);
   }, [done, endsAt, onDismiss]);
@@ -61,6 +88,17 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss }: RestTime
             {done ? 'OK' : 'Skip'}
           </button>
         </div>
+        {askAlerts && !done && (
+          <div className="relative flex items-center gap-1 border-t border-line py-1 pr-1 pl-4 text-sm">
+            <span className="flex-1 text-muted">Alert me when I'm in another app?</span>
+            <button type="button" onClick={() => answerAlerts(true)} className="h-9 rounded-lg px-3 font-semibold text-accent active:bg-line">
+              Allow
+            </button>
+            <button type="button" aria-label="Not now" onClick={() => answerAlerts(false)} className="h-9 w-9 rounded-lg text-lg text-muted active:bg-line">
+              ×
+            </button>
+          </div>
+        )}
       </div>
     </div>,
     document.body,

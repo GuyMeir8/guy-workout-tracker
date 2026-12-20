@@ -16,8 +16,31 @@ export function unlockAudio(): void {
   }
 }
 
-function tone(freq: number, startAt: number, duration: number) {
-  if (!ctx) return;
+type Tone = [freq: number, offset: number, duration: number];
+export type Cue = 'tick' | 'go' | 'warning' | 'alarm';
+
+const TONES: Record<Cue, Tone[]> = {
+  tick: [[660, 0, 0.08]],
+  go: [[880, 0, 0.35]],
+  warning: [
+    [740, 0, 0.1],
+    [740, 0.16, 0.1],
+  ],
+  alarm: [
+    [880, 0, 0.15],
+    [1175, 0.18, 0.22],
+  ],
+};
+
+const VIBRATION: Record<Cue, number | number[]> = {
+  tick: 30,
+  go: 250,
+  warning: [80, 60, 80],
+  alarm: [180, 80, 180],
+};
+
+function tone(freq: number, startAt: number, duration: number): OscillatorNode | null {
+  if (!ctx) return null;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.frequency.value = freq;
@@ -29,36 +52,60 @@ function tone(freq: number, startAt: number, duration: number) {
   osc.connect(gain).connect(ctx.destination);
   osc.start(t);
   osc.stop(t + duration + 0.05);
+  return osc;
 }
 
 function vibrate(pattern: number | number[]) {
   navigator.vibrate?.(pattern);
 }
 
+/** Vibration for a cue, without its sound (the sound was scheduled ahead). */
+export function vibrateCue(cue: Cue): void {
+  vibrate(VIBRATION[cue]);
+}
+
+/**
+ * Plays a cue's sound at a set time (ms since epoch). It is queued in the
+ * audio system ahead of time, so it still sounds on time while you are in
+ * another app. Returns a function that cancels it.
+ */
+export function scheduleCue(cue: Cue, atMs: number): () => void {
+  if (ctx?.state === 'suspended') void ctx.resume();
+  const delay = Math.max(0, (atMs - Date.now()) / 1000);
+  const oscs = TONES[cue].map(([f, offset, d]) => tone(f, delay + offset, d));
+  return () =>
+    oscs.forEach((o) => {
+      try {
+        o?.stop();
+        o?.disconnect();
+      } catch {
+        // already finished
+      }
+    });
+}
+
 /** Short tick for countdown seconds (3, 2, 1). */
 export function tick(): void {
-  tone(660, 0, 0.08);
-  vibrate(30);
+  scheduleCue('tick', 0);
+  vibrateCue('tick');
 }
 
 /** One long beep: the hold starts now. */
 export function go(): void {
-  tone(880, 0, 0.35);
-  vibrate(250);
+  scheduleCue('go', 0);
+  vibrateCue('go');
 }
 
 /** Two short beeps: 10 seconds left. */
 export function warning(): void {
-  tone(740, 0, 0.1);
-  tone(740, 0.16, 0.1);
-  vibrate([80, 60, 80]);
+  scheduleCue('warning', 0);
+  vibrateCue('warning');
 }
 
 /** Two rising beeps: target reached / timer finished. */
 export function alarm(): void {
-  tone(880, 0, 0.15);
-  tone(1175, 0.18, 0.22);
-  vibrate([180, 80, 180]);
+  scheduleCue('alarm', 0);
+  vibrateCue('alarm');
 }
 
 /** Light haptic for confirming a set. */

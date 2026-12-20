@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { alarm, go, tick, warning } from '../lib/feedback';
+import { scheduleCue, vibrateCue } from '../lib/feedback';
+import { setBackgroundTimer } from '../lib/backgroundTimer';
 import { useNow } from '../hooks/useNow';
 import type { SetValues } from '../domain/session';
 
@@ -29,6 +30,14 @@ export function HoldTimer({ target, unilateral, onDone, onCancel }: HoldTimerPro
   const now = useNow(100, phase !== 'ready');
   const lastTick = useRef<number | null>(null);
   const cues = useRef(new Set<Cue>());
+  // Sounds are queued when the hold starts, so they play on time even in another app.
+  const queued = useRef<(() => void)[]>([]);
+  const clearQueued = () => {
+    queued.current.forEach((cancel) => cancel());
+    queued.current = [];
+    setBackgroundTimer(null);
+  };
+  useEffect(() => clearQueued, []);
 
   const side = unilateral ? (leftResult === null ? 'Left' : 'Right') : null;
   const msFromStart = now - startAt;
@@ -46,27 +55,38 @@ export function HoldTimer({ target, unilateral, onDone, onCancel }: HoldTimerPro
     if (phase === 'countdown') {
       if (msFromStart >= 0) {
         setPhase('running');
-        once('go', go);
+        once('go', () => vibrateCue('go'));
       } else if (leadIn <= LEAD_IN_MS / 1000 && leadIn !== lastTick.current) {
         // (The guard skips one stale frame right after Start.)
         lastTick.current = leadIn;
-        tick();
+        vibrateCue('tick');
       }
     } else if (phase === 'running') {
-      if (remaining <= 0) once('end', alarm);
+      if (remaining <= 0) once('end', () => vibrateCue('alarm'));
       // Only warn if the hold is longer than 10 s (otherwise it clashes with the start beep).
-      else if (target > WARNING_AT && remaining <= WARNING_AT) once('ten', warning);
+      else if (target > WARNING_AT && remaining <= WARNING_AT) once('ten', () => vibrateCue('warning'));
     }
   }, [phase, msFromStart, leadIn, remaining, target]);
 
   const start = () => {
-    setStartAt(Date.now() + LEAD_IN_MS);
+    const at = Date.now() + LEAD_IN_MS;
+    const endsAt = at + target * 1000;
+    clearQueued();
+    queued.current = [
+      ...[3, 2, 1].map((n) => scheduleCue('tick', at - n * 1000)),
+      scheduleCue('go', at),
+      ...(target > WARNING_AT ? [scheduleCue('warning', endsAt - WARNING_AT * 1000)] : []),
+      scheduleCue('alarm', endsAt),
+    ];
+    setBackgroundTimer({ label: 'Hold', endsAt, doneTitle: 'Hold target reached', doneBody: `${target} s – stop when you're done.` });
+    setStartAt(at);
     lastTick.current = null;
     cues.current = new Set();
     setPhase('countdown');
   };
 
   const stop = () => {
+    clearQueued();
     const seconds = Math.floor(elapsed);
     if (unilateral && leftResult === null) {
       setLeftResult(seconds);

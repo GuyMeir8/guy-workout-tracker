@@ -8,6 +8,7 @@ import { MinusIcon, PlusIcon } from '../components/icons';
 import { SyncCard } from '../components/SyncCard';
 import { BackupCard } from '../components/BackupCard';
 import { ExportCard } from '../components/ExportCard';
+import { TimerAlertsRow } from '../components/TimerAlertsRow';
 import { LinkRow, MoveButtons } from '../components/ui';
 import { createTemplate } from '../db/edit';
 import { cleanRotation, moveItem } from '../domain/editing';
@@ -130,6 +131,7 @@ export function SettingsScreen() {
             />
           </span>
         </button>
+        <TimerAlertsRow />
       </Section>
 
       <Section title="Workouts">
