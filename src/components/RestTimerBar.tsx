@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { scheduleCue, vibrateCue } from '../lib/feedback';
+import { PictureInPicture2 } from 'lucide-react';
+import { closeTimerPip, openTimerPip, pipOpen, pipSupported, type PipFrame } from '../lib/timerPip';
 import { askNotificationPermission, notificationsSupported, setBackgroundTimer } from '../lib/backgroundTimer';
 import { formatClock, useNow } from '../hooks/useNow';
 
@@ -38,6 +40,28 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss }: RestTime
       setBackgroundTimer(null);
     };
   }, [endsAt]);
+
+  // Floating window over other apps (picture-in-picture), opened with the pop-out button.
+  const frameFor = useRef<() => PipFrame>(() => ({ label: 'Rest', text: '', progress: 0, done: false }));
+  frameFor.current = () => {
+    const left = (endsAt - Date.now()) / 1000;
+    return left <= 0
+      ? { label: 'Rest done', text: 'Go!', progress: 1, done: true }
+      : { label: 'Rest', text: formatClock(left), progress: 1 - left / Math.max(1, totalSec), done: false };
+  };
+  const [popped, setPopped] = useState(false);
+  const popOut = async () => setPopped(await openTimerPip(() => frameFor.current()));
+  useEffect(
+    () => () => {
+      if (!pipOpen()) return;
+      // Skipped: close now. Finished: leave "Go!" up a little longer.
+      if ((endsAtRef.current - Date.now()) > 0) void closeTimerPip();
+      else window.setTimeout(() => void closeTimerPip(), 6000);
+    },
+    [],
+  );
+  const endsAtRef = useRef(endsAt);
+  endsAtRef.current = endsAt;
 
   const answerAlerts = async (allow: boolean) => {
     localStorage.setItem(ASKED_KEY, '1');
@@ -83,6 +107,16 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss }: RestTime
                 +15
               </button>
             </>
+          )}
+          {!done && pipSupported() && (
+            <button
+              type="button"
+              aria-label="Pop out timer (floats over other apps)"
+              onClick={popOut}
+              className={`grid h-12 w-11 place-items-center rounded-xl active:bg-line ${popped ? 'text-accent' : 'text-muted'}`}
+            >
+              <PictureInPicture2 size={20} strokeWidth={1.75} />
+            </button>
           )}
           <button type="button" onClick={onDismiss} className="h-12 rounded-xl px-4 text-sm font-semibold active:bg-line">
             {done ? 'OK' : 'Skip'}
