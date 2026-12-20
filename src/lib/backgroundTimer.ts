@@ -69,8 +69,9 @@ function tick() {
   if (!current) return;
   const left = (current.endsAt - Date.now()) / 1000;
   if (left <= 0) return;
-  void show(`${current.label} · ${formatClock(left)}`, {
-    body: 'Tap to go back to your workout',
+  // Time first and short, so it shows even when the phone collapses the notification to one line.
+  void show(`${formatClock(left)} ${current.label.toLowerCase()} left`, {
+    body: `${formatClock(left)} · tap to go back to your workout`,
     silent: true,
     renotify: false,
     requireInteraction: true,
@@ -103,7 +104,7 @@ function warn() {
   if (!current || !document.hidden) return;
   const left = (current.endsAt - Date.now()) / 1000;
   if (left <= 0) return;
-  void show(`${current.label} · ${formatClock(left)}`, {
+  void show(`${formatClock(left)} ${current.label.toLowerCase()} left`, {
     body: `${Math.round(left)} seconds left`,
     silent: false,
     renotify: true,
