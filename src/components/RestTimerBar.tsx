@@ -15,6 +15,7 @@ interface RestTimerBarProps {
 }
 
 const ASKED_KEY = 'timerAlerts.asked';
+const WARN_SEC = 10;
 
 /**
  * Floating rest countdown. Beeps and vibrates at zero, then hides itself.
@@ -33,10 +34,18 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss }: RestTime
   // The end beep is queued ahead (so it plays even in the background), plus the notification.
   useEffect(() => {
     if (endsAt <= Date.now()) return;
-    const cancel = scheduleCue('alarm', endsAt);
-    setBackgroundTimer({ label: 'Rest', endsAt, doneTitle: 'Rest done – go!', doneBody: 'Time for your next set.' });
+    const cancels = [scheduleCue('alarm', endsAt)];
+    // Two short beeps 10 seconds before the end (if the rest is longer than that).
+    if (endsAt - Date.now() > WARN_SEC * 1000) cancels.push(scheduleCue('warning', endsAt - WARN_SEC * 1000));
+    setBackgroundTimer({
+      label: 'Rest',
+      endsAt,
+      doneTitle: 'Rest done – go!',
+      doneBody: 'Time for your next set.',
+      warnBefore: WARN_SEC,
+    });
     return () => {
-      cancel();
+      cancels.forEach((c) => c());
       setBackgroundTimer(null);
     };
   }, [endsAt]);
@@ -68,6 +77,15 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss }: RestTime
     setAskAlerts(false);
     if (allow) await askNotificationPermission();
   };
+
+  const warnedFor = useRef<number | null>(null);
+  const warnNow = !done && remaining <= WARN_SEC;
+  useEffect(() => {
+    if (!warnNow || warnedFor.current === endsAt) return;
+    warnedFor.current = endsAt;
+    // (Skipped if the rest started with 10 s or less: no beep was queued then either.)
+    if (totalSec > WARN_SEC) vibrateCue('warning');
+  }, [warnNow, endsAt, totalSec]);
 
   useEffect(() => {
     if (!done || alarmedFor.current === endsAt) return;

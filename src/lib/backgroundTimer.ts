@@ -16,12 +16,15 @@ export interface BackgroundTimer {
   endsAt: number;
   doneTitle: string;
   doneBody: string;
+  /** Seconds before the end for a heads-up alert (with sound) while in another app. */
+  warnBefore?: number;
 }
 
 const TAG = 'workout-timer';
 let current: BackgroundTimer | null = null;
 let ticker = 0;
 let ender = 0;
+let warner = 0;
 
 export const notificationsSupported = () => typeof window !== 'undefined' && 'Notification' in window;
 export const notificationsAllowed = () => notificationsSupported() && Notification.permission === 'granted';
@@ -96,6 +99,19 @@ function finish() {
   });
 }
 
+function warn() {
+  if (!current || !document.hidden) return;
+  const left = (current.endsAt - Date.now()) / 1000;
+  if (left <= 0) return;
+  void show(`${current.label} · ${formatClock(left)}`, {
+    body: `${Math.round(left)} seconds left`,
+    silent: false,
+    renotify: true,
+    vibrate: [80, 60, 80],
+    requireInteraction: true,
+  });
+}
+
 function onVisibility() {
   if (document.hidden) startTicking();
   else {
@@ -110,6 +126,7 @@ if (typeof document !== 'undefined') document.addEventListener('visibilitychange
 export function setBackgroundTimer(timer: BackgroundTimer | null): void {
   stopTicking();
   window.clearTimeout(ender);
+  window.clearTimeout(warner);
   current = timer;
   if (!timer) {
     // Keep a "done" alert that is already showing; remove a countdown.
@@ -117,5 +134,9 @@ export function setBackgroundTimer(timer: BackgroundTimer | null): void {
     return;
   }
   ender = window.setTimeout(finish, Math.max(0, timer.endsAt - Date.now()));
+  if (timer.warnBefore) {
+    const warnIn = timer.endsAt - timer.warnBefore * 1000 - Date.now();
+    if (warnIn > 0) warner = window.setTimeout(warn, warnIn);
+  }
   if (document.hidden) startTicking();
 }
