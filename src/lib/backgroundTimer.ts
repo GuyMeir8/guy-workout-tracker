@@ -71,7 +71,7 @@ function tick() {
   if (left <= 0) return;
   // Time first and short, so it shows even when the phone collapses the notification to one line.
   void show(`${formatClock(left)} ${current.label.toLowerCase()} left`, {
-    body: `${formatClock(left)} · tap to go back to your workout`,
+    body: 'Tap to go back to your workout',
     silent: true,
     renotify: false,
     requireInteraction: true,
@@ -105,7 +105,7 @@ function warn() {
   const left = (current.endsAt - Date.now()) / 1000;
   if (left <= 0) return;
   void show(`${formatClock(left)} ${current.label.toLowerCase()} left`, {
-    body: `${Math.round(left)} seconds left`,
+    body: 'Almost done – get ready',
     silent: false,
     renotify: true,
     vibrate: [80, 60, 80],
