@@ -11,7 +11,7 @@
  */
 
 export const BACKUP_APP = 'workout-tracker';
-export const BACKUP_TABLES = ['exercises', 'templates', 'sessions', 'activities', 'weights', 'settings'] as const;
+export const BACKUP_TABLES = ['exercises', 'templates', 'sessions', 'activities', 'weights', 'steps', 'settings'] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 
 type Row = Record<string, unknown> & { id: string };
@@ -87,5 +87,6 @@ export function describeBackup(b: Backup): string {
   ];
   if (b.data.activities.length) parts.push(`${b.data.activities.length} activities`);
   if (b.data.weights.length) parts.push(`${b.data.weights.length} weight entries`);
+  if (b.data.steps.length) parts.push(`${b.data.steps.length} step counts`);
   return parts.join(', ');
 }

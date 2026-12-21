@@ -85,10 +85,10 @@ export async function importBackup(backup: Backup): Promise<void> {
     for (const t of BACKUP_TABLES) {
       const rows = backup.data[t];
       if (!rows.length) continue;
-      if (t === 'weights') {
+      if (t === 'weights' || t === 'steps') {
         // One entry per day: a backup entry replaces this device's entry for that day.
         for (const w of rows) {
-          await db.weights.where('date').equals(w.date as string).and((x) => x.id !== w.id).delete();
+          await db.table(t).where('date').equals(w.date as string).and((x) => x.id !== w.id).delete();
         }
       }
       await db.table(t).bulkPut(rows);

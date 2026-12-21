@@ -1,15 +1,16 @@
 import { useState } from 'react';
 import { db } from '../db/db';
 import { downloadFile } from '../db/edit';
-import { activitiesCsv, weightsCsv, workoutsCsv } from '../domain/csv';
+import { activitiesCsv, stepsCsv, weightsCsv, workoutsCsv } from '../domain/csv';
 import { todayKey } from '../domain/dates';
 
-type Kind = 'workouts' | 'activities' | 'weight';
+type Kind = 'workouts' | 'activities' | 'weight' | 'steps';
 
 const BUTTONS: { kind: Kind; label: string }[] = [
   { kind: 'workouts', label: 'Workouts' },
   { kind: 'activities', label: 'Activities' },
   { kind: 'weight', label: 'Weight' },
+  { kind: 'steps', label: 'Steps' },
 ];
 
 async function build(kind: Kind): Promise<string> {
@@ -22,10 +23,11 @@ async function build(kind: Kind): Promise<string> {
     return workoutsCsv(sessions, exercises, templates);
   }
   if (kind === 'activities') return activitiesCsv(await db.activities.toArray());
+  if (kind === 'steps') return stepsCsv(await db.steps.toArray());
   return weightsCsv(await db.weights.toArray());
 }
 
-/** Settings card: download workouts, activities or weight as a spreadsheet (CSV) file. */
+/** Settings card: download workouts, activities, weight or steps as a spreadsheet (CSV) file. */
 export function ExportCard() {
   const [message, setMessage] = useState<string | null>(null);
 
@@ -36,7 +38,7 @@ export function ExportCard() {
 
   return (
     <div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 gap-2">
         {BUTTONS.map((b) => (
           <button
             key={b.kind}

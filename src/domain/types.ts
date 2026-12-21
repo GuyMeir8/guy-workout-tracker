@@ -155,6 +155,12 @@ export interface WeightEntry extends Entity {
   kg: number;
 }
 
+/** A day's step count, typed in from the phone or watch. One entry per day. */
+export interface StepsEntry extends Entity {
+  date: DateKey;
+  steps: number;
+}
+
 // ---------------------------------------------------------------------------
 // Settings
 // ---------------------------------------------------------------------------

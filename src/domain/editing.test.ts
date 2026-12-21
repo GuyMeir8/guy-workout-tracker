@@ -99,6 +99,7 @@ describe('backup format', () => {
     sessions: [],
     activities: [],
     weights: [],
+    steps: [],
     settings: [settings],
   };
 

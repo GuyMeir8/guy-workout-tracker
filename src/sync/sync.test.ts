@@ -127,6 +127,7 @@ describe('local sync operations', () => {
       sessions: [],
       activities: [],
       weights: [],
+      steps: [],
       settings: [remoteSettings],
     });
     expect(await db.exercises.count()).toBe(0);

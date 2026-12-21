@@ -3,7 +3,7 @@ import { format, parseISO } from 'date-fns';
 import type { BarUnit, CalendarDay, PeriodCount } from '../domain/progress';
 
 /** Measures an element's width so charts draw at real pixel size (crisp text and lines). */
-function useWidth<T extends HTMLElement>() {
+export function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {

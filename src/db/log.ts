@@ -1,6 +1,7 @@
 import { db } from './db';
 import { newId, nowIso } from '../domain/ids';
 import { weightId } from '../domain/weight';
+import { stepsId } from '../domain/steps';
 import type { Activity, DateKey, ID } from '../domain/types';
 
 export type ActivityInput = Pick<Activity, 'date' | 'typeId' | 'durationSec' | 'data' | 'notes'>;
@@ -44,4 +45,25 @@ export async function saveWeight(date: DateKey, kg: number, previousDate?: DateK
 
 export function deleteWeight(date: DateKey) {
   return db.weights.update(weightId(date), { deletedAt: nowIso() });
+}
+
+/** Saves the step count for a day (replacing that day's entry). Moving an entry to another date removes the old one. */
+export async function saveSteps(date: DateKey, steps: number, previousDate?: DateKey): Promise<void> {
+  const now = nowIso();
+  await db.transaction('rw', db.steps, async () => {
+    if (previousDate && previousDate !== date) await db.steps.update(stepsId(previousDate), { deletedAt: now });
+    const old = await db.steps.get(stepsId(date));
+    await db.steps.put({
+      id: stepsId(date),
+      date,
+      steps,
+      createdAt: old?.createdAt ?? now,
+      updatedAt: now,
+      deletedAt: null,
+    });
+  });
+}
+
+export function deleteSteps(date: DateKey) {
+  return db.steps.update(stepsId(date), { deletedAt: nowIso() });
 }

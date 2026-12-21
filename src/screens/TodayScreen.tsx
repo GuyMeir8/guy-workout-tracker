@@ -7,6 +7,8 @@ import { db } from '../db/db';
 import { activitySummary, activityType, STRENGTH_CARD, todayCards } from '../domain/activities';
 import { weightId } from '../domain/weight';
 import { WeightSheet } from './WeightScreen';
+import { StepsSheet } from './StepsScreen';
+import { formatSteps, stepsId } from '../domain/steps';
 import { useTodayData } from '../hooks/useAppData';
 import { isTrainingDay, todayKey } from '../domain/dates';
 import { formatTarget } from '../domain/format';
@@ -84,9 +86,14 @@ export function TodayScreen() {
   const [switching, setSwitching] = useState(false);
   const [starting, setStarting] = useState(false);
   const [logWeight, setLogWeight] = useState(false);
+  const [logSteps, setLogSteps] = useState(false);
   const today = todayKey();
   const extras = useLiveQuery(async () => {
-    const [activities, weight] = await Promise.all([db.activities.toArray(), db.weights.get(weightId(today))]);
+    const [activities, weight, steps] = await Promise.all([
+      db.activities.toArray(),
+      db.weights.get(weightId(today)),
+      db.steps.get(stepsId(today)),
+    ]);
     const live = activities.filter((a) => !a.deletedAt);
     const lastByType = new Map<string, Activity>();
     for (const a of live) {
@@ -97,6 +104,7 @@ export function TodayScreen() {
       todays: live.filter((a) => a.date === today).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)),
       lastByType,
       weight: weight && !weight.deletedAt ? weight : null,
+      steps: steps && !steps.deletedAt ? steps : null,
     };
   }, [today]);
 
@@ -164,7 +172,7 @@ export function TodayScreen() {
     );
   };
 
-  const logged = doneToday.length > 0 || extras.todays.length > 0 || !!extras.weight;
+  const logged = doneToday.length > 0 || extras.todays.length > 0 || !!extras.weight || !!extras.steps;
 
   return (
     <div className="animate-rise-in">
@@ -239,21 +247,47 @@ export function TodayScreen() {
                 </button>
               </li>
             )}
+            {extras.steps && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => navigate('/steps')}
+                  className="flex h-14 w-full items-center justify-between rounded-2xl bg-surface px-4 text-left active:bg-surface-2"
+                >
+                  <span className="font-medium">Steps</span>
+                  <span className="text-muted tabular-nums">{formatSteps(extras.steps.steps)}</span>
+                </button>
+              </li>
+            )}
           </ul>
         )}
-        {!extras.weight && (
-          <button
-            type="button"
-            onClick={() => setLogWeight(true)}
-            className="h-12 w-full rounded-2xl bg-surface text-sm font-medium active:bg-surface-2"
-          >
-            + Weight
-          </button>
+        {(!extras.weight || !extras.steps) && (
+          <div className="flex gap-2">
+            {!extras.weight && (
+              <button
+                type="button"
+                onClick={() => setLogWeight(true)}
+                className="h-12 flex-1 rounded-2xl bg-surface text-sm font-medium active:bg-surface-2"
+              >
+                + Weight
+              </button>
+            )}
+            {!extras.steps && (
+              <button
+                type="button"
+                onClick={() => setLogSteps(true)}
+                className="h-12 flex-1 rounded-2xl bg-surface text-sm font-medium active:bg-surface-2"
+              >
+                + Steps
+              </button>
+            )}
+          </div>
         )}
         {!logged && <p className="mt-2 text-xs text-muted">Workouts and activities you log today show up here.</p>}
       </section>
 
       <WeightSheet open={logWeight} onClose={() => setLogWeight(false)} />
+      <StepsSheet open={logSteps} onClose={() => setLogSteps(false)} />
 
       <Sheet
         open={preview && !!template}

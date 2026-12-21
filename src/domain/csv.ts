@@ -1,7 +1,7 @@
 import { activityType, allActivityTypes, formatPace, paceSecPerKm } from './activities';
 import { countedSessions } from './progress';
 import { isSetLogged, targetForSet } from './session';
-import type { Activity, Exercise, Session, WeightEntry, WorkoutTemplate } from './types';
+import type { Activity, Exercise, Session, StepsEntry, WeightEntry, WorkoutTemplate } from './types';
 
 /**
  * Spreadsheet (CSV) export. Each builder returns the file's text; files open
@@ -111,4 +111,9 @@ export function activitiesCsv(activities: readonly Activity[]): string {
 export function weightsCsv(weights: readonly WeightEntry[]): string {
   const list = weights.filter(notDeleted).sort((a, b) => (a.date < b.date ? -1 : 1));
   return toCsv([['Date', 'Weight (kg)'], ...list.map((w) => [w.date, w.kg])]);
+}
+
+export function stepsCsv(steps: readonly StepsEntry[]): string {
+  const list = steps.filter(notDeleted).sort((a, b) => (a.date < b.date ? -1 : 1));
+  return toCsv([['Date', 'Steps'], ...list.map((s) => [s.date, s.steps])]);
 }

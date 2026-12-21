@@ -8,6 +8,7 @@ import { formatResult } from '../domain/session';
 import { activitySummary, activityType } from '../domain/activities';
 import { ActivityIcon } from '../components/activityIcons';
 import { currentWeight } from '../domain/weight';
+import { averageSteps, formatSteps } from '../domain/steps';
 import {
   activityCountByDate,
   barUnitFor,
@@ -52,12 +53,13 @@ export function ProgressScreen() {
   const [range, setRange] = useProgressRange();
   const today = todayKey();
   const data = useLiveQuery(async () => {
-    const [sessions, templates, exercises, activities, weights] = await Promise.all([
+    const [sessions, templates, exercises, activities, weights, steps] = await Promise.all([
       db.sessions.toArray(),
       db.templates.toArray(),
       db.exercises.toArray(),
       db.activities.toArray(),
       db.weights.toArray(),
+      db.steps.toArray(),
     ]);
     return {
       sessions: countedSessions(sessions),
@@ -65,6 +67,7 @@ export function ProgressScreen() {
       exercises,
       activities: activities.filter((a) => !a.deletedAt),
       weight: currentWeight(weights),
+      steps,
     };
   });
   if (!data) return null;
@@ -192,6 +195,17 @@ export function ProgressScreen() {
         <span className="block font-medium">Weight chart</span>
         <span className="block text-xs text-muted">Average of your last 3 entries</span>
       </LinkRow>
+
+      <SectionTitle>Steps</SectionTitle>
+      {(() => {
+        const avg = averageSteps(data.steps, from, today);
+        return (
+          <LinkRow onClick={() => navigate('/steps')} detail={avg !== null ? `${formatSteps(avg)} a day` : 'Not logged'}>
+            <span className="block font-medium">Steps chart</span>
+            <span className="block text-xs text-muted">Average per logged day in this period</span>
+          </LinkRow>
+        );
+      })()}
 
       <SectionTitle>Running</SectionTitle>
       <LinkRow

@@ -17,7 +17,7 @@ import { nowIso } from '../domain/ids';
  */
 
 /** Tables that are synced. Each maps to users/{uid}/{table} in Firestore. */
-export const SYNCED_TABLES = ['exercises', 'templates', 'sessions', 'activities', 'weights', 'settings'] as const;
+export const SYNCED_TABLES = ['exercises', 'templates', 'sessions', 'activities', 'weights', 'steps', 'settings'] as const;
 export type SyncedTable = (typeof SYNCED_TABLES)[number];
 
 export interface SyncMeta {

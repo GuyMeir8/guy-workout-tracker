@@ -4,6 +4,7 @@ import type {
   Exercise,
   Session,
   Settings,
+  StepsEntry,
   WeightEntry,
   WorkoutTemplate,
 } from '../domain/types';
@@ -22,6 +23,7 @@ export class WorkoutDB extends Dexie {
   sessions!: EntityTable<Session, 'id'>;
   activities!: EntityTable<Activity, 'id'>;
   weights!: EntityTable<WeightEntry, 'id'>;
+  steps!: EntityTable<StepsEntry, 'id'>;
   settings!: EntityTable<Settings, 'id'>;
 
   constructor(name = 'workout-tracker') {
@@ -34,6 +36,8 @@ export class WorkoutDB extends Dexie {
       weights: 'id, &date',
       settings: 'id',
     });
+    // v2: daily step counts.
+    this.version(2).stores({ steps: 'id, &date' });
     installSyncTracking(this);
   }
 }
