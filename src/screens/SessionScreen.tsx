@@ -10,6 +10,7 @@ import {
   defaultTargetFor,
   finishSession,
   isSetLogged,
+  defaultNegativesFor,
   lastResultFor,
   loggedSetCount,
   logSet,
@@ -27,12 +28,17 @@ import { ExercisePicker } from '../components/ExercisePicker';
 import { HoldTimer } from '../components/HoldTimer';
 import { NotesField } from '../components/NotesField';
 import { RestTimerBar } from '../components/RestTimerBar';
+import { RunCard } from '../components/RunCard';
+import { NegativesGuide } from '../components/NegativesGuide';
+import { NegTargetEditor } from '../components/NegTargetEditor';
+import { negativesOf, negTargetForSet } from '../domain/negatives';
+import { inSuperset, nextInSuperset, supersetRestOf } from '../domain/superset';
 import { Sheet } from '../components/Sheet';
 import { BackIcon, CheckIcon, ChevronIcon, MoreIcon } from '../components/icons';
 import { formatClock, useNow } from '../hooks/useNow';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { tap, unlockAudio } from '../lib/feedback';
-import { setSessionTarget } from '../domain/editing';
+import { setSessionNegTarget, setSessionTarget } from '../domain/editing';
 import { TargetEditor } from '../components/TargetEditor';
 import { useGoBack } from '../components/ui';
 
@@ -42,6 +48,7 @@ type SheetState =
   | { kind: 'target'; exId: string }
   | { kind: 'add' }
   | { kind: 'timer'; exId: string; setId: string }
+  | { kind: 'guide'; exId: string; setId: string }
   | { kind: 'session' }
   | { kind: 'finishEmpty' }
   | null;
@@ -51,6 +58,7 @@ export function SessionScreen() {
   const navigate = useNavigate();
   const goBack = useGoBack('/');
   const [targetDraft, setTargetDraft] = useState<number[] | null>(null);
+  const [negDraft, setNegDraft] = useState<number[] | null>(null);
 
   const data = useLiveQuery(async () => {
     const [session, exercises, templates, sessions, settings] = await Promise.all([
@@ -65,7 +73,7 @@ export function SessionScreen() {
 
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [sheet, setSheet] = useState<SheetState>(null);
-  const [rest, setRest] = useState<{ endsAt: number; total: number } | null>(null);
+  const [rest, setRest] = useState<{ endsAt: number; total: number; next?: string } | null>(null);
   const [warmupOpen, setWarmupOpen] = useState<boolean | null>(null);
   const now = useNow(1000);
 
@@ -110,7 +118,12 @@ export function SessionScreen() {
     // Newly logged (not an edit): haptic + rest timer.
     if (before && !isSetLogged(before)) {
       tap();
-      if (autoRest) setRest({ endsAt: Date.now() + restSec * 1000, total: restSec });
+      // Superset: a short rest, then the next exercise of the superset; the full rest comes after the last one.
+      const next = nextInSuperset(session, exId);
+      const nextName = next ? exerciseById.get(next.exerciseId)?.name : undefined;
+      const sec = next ? supersetRestOf(data.settings) : restSec;
+      if (autoRest && sec > 0) setRest({ endsAt: Date.now() + sec * 1000, total: sec, next: nextName });
+      else if (next) setRest(null);
     }
   };
 
@@ -129,7 +142,17 @@ export function SessionScreen() {
 
   const menuItem = sheet && 'exId' in sheet ? session.exercises.find((e) => e.id === sheet.exId) : undefined;
   const menuExercise = menuItem ? exerciseById.get(menuItem.exerciseId) : undefined;
-  const timerSet = sheet?.kind === 'timer' ? menuItem?.sets.findIndex((s) => s.id === sheet.setId) ?? -1 : -1;
+  const timerSet =
+    sheet?.kind === 'timer' || sheet?.kind === 'guide' ? (menuItem?.sets.findIndex((s) => s.id === sheet.setId) ?? -1) : -1;
+  const menuNeg = negativesOf(menuExercise) && menuItem?.negatives ? menuItem.negatives : null;
+  const supersetCount = (i: number) => {
+    // Position within a run of exercises linked as a superset, e.g. "1 of 2".
+    let start = i;
+    while (start > 0 && session.exercises[start].supersetWithPrev) start--;
+    let end = i;
+    while (session.exercises[end + 1]?.supersetWithPrev) end++;
+    return `Superset · ${i - start + 1} of ${end - start + 1}`;
+  };
 
   return (
     <div className="pb-32">
@@ -165,6 +188,8 @@ export function SessionScreen() {
       </header>
 
       <div className="animate-rise-in mt-4 space-y-3">
+        {template?.startWithRun && <RunCard session={session} />}
+
         {/* Warm-up */}
         {warmup.length > 0 && (
           <section className="rounded-3xl bg-surface">
@@ -218,7 +243,7 @@ export function SessionScreen() {
         )}
 
         {/* Exercises */}
-        {session.exercises.map((item) => {
+        {session.exercises.map((item, i) => {
           const exercise = exerciseById.get(item.exerciseId);
           if (!exercise) return null;
           return (
@@ -226,6 +251,12 @@ export function SessionScreen() {
               key={item.id}
               item={item}
               exercise={exercise}
+              badge={inSuperset(session, item.id) ? supersetCount(i) : undefined}
+              onGuide={(setId) => {
+                unlockAudio();
+                setRest(null);
+                setSheet({ kind: 'guide', exId: item.id, setId });
+              }}
               last={lastResultFor(item.exerciseId, data.sessions, session.id)}
               drafts={drafts}
               onDraft={(setId, d) => setDrafts((prev) => ({ ...prev, [setId]: d }))}
@@ -303,6 +334,7 @@ export function SessionScreen() {
             setRest((r) => (r ? { endsAt: Math.max(Date.now(), r.endsAt + d * 1000), total: Math.max(15, r.total + d) } : r))
           }
           onDismiss={dismissRest}
+          next={rest.next}
         />
       )}
 
@@ -320,6 +352,7 @@ export function SessionScreen() {
               type="button"
               onClick={() => {
                 setTargetDraft([...menuItem.target]);
+                setNegDraft(menuItem.negatives ? [...menuItem.negatives] : null);
                 setSheet({ kind: 'target', exId: menuItem.id });
               }}
               className="h-14 w-full rounded-2xl bg-surface-2 px-4 text-left font-medium active:bg-line"
@@ -359,8 +392,9 @@ export function SessionScreen() {
           exclude={new Set(session.exercises.map((e) => e.exerciseId))}
           onPick={(ex) => {
             const target = defaultTargetFor(ex, data.templates);
-            if (sheet?.kind === 'swap') void change((s) => swapExercise(s, sheet.exId, ex, target));
-            else void change((s) => addExercise(s, ex, target));
+            const negatives = defaultNegativesFor(ex, data.templates);
+            if (sheet?.kind === 'swap') void change((s) => swapExercise(s, sheet.exId, ex, target, negatives));
+            else void change((s) => addExercise(s, ex, target, negatives));
             closeSheet();
           }}
         />
@@ -374,20 +408,37 @@ export function SessionScreen() {
       >
         {sheet?.kind === 'target' && menuItem && menuExercise && targetDraft && (
           <>
-            <TargetEditor
-              label="Today's target"
-              value={targetDraft}
-              step={menuExercise.kind === 'hold' ? 5 : 1}
-              unit={menuExercise.kind === 'hold' ? 's' : undefined}
-              onChange={setTargetDraft}
-            />
+            {menuNeg && negDraft ? (
+              <NegTargetEditor
+                label="Today's target"
+                target={targetDraft}
+                negatives={negDraft}
+                max={negativesOf(menuExercise)!.max}
+                onChange={(t, n) => {
+                  setTargetDraft(t);
+                  setNegDraft(n);
+                }}
+              />
+            ) : (
+              <TargetEditor
+                label="Today's target"
+                value={targetDraft}
+                step={menuExercise.kind === 'hold' ? 5 : 1}
+                unit={menuExercise.kind === 'hold' ? 's' : undefined}
+                onChange={setTargetDraft}
+              />
+            )}
             <p className="mt-3 text-xs text-muted">
               Applies to this workout. At the end, the review suggests next time's target from it.
             </p>
             <button
               type="button"
               onClick={() => {
-                void change((s) => setSessionTarget(s, menuItem.id, targetDraft));
+                void change((s) =>
+                  menuNeg && negDraft
+                    ? setSessionNegTarget(s, menuItem.id, targetDraft, negDraft)
+                    : setSessionTarget(s, menuItem.id, targetDraft),
+                );
                 closeSheet();
               }}
               className="mt-4 h-12 w-full rounded-xl bg-accent font-semibold text-accent-fg"
@@ -408,6 +459,28 @@ export function SessionScreen() {
           <HoldTimer
             target={targetForSet(menuItem.target, timerSet)}
             unilateral={menuExercise.unilateral}
+            onCancel={closeSheet}
+            onDone={(values) => {
+              log(menuItem.id, sheet.setId, values);
+              closeSheet();
+            }}
+          />
+        )}
+      </Sheet>
+
+      {/* Guided set with negatives (superset training) */}
+      <Sheet
+        open={sheet?.kind === 'guide' && !!menuExercise && timerSet >= 0}
+        title={menuExercise ? `${menuExercise.name} · set ${timerSet + 1}` : ''}
+        onClose={closeSheet}
+      >
+        {sheet?.kind === 'guide' && menuItem && menuExercise && negativesOf(menuExercise) && timerSet >= 0 && (
+          <NegativesGuide
+            key={sheet.setId}
+            exerciseName={menuExercise.name}
+            reps={targetForSet(menuItem.target, timerSet)}
+            negatives={negTargetForSet(menuItem.negatives, timerSet)}
+            config={negativesOf(menuExercise)!}
             onCancel={closeSheet}
             onDone={(values) => {
               log(menuItem.id, sheet.setId, values);

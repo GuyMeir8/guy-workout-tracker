@@ -4,6 +4,7 @@
  */
 
 import { newId, nowIso } from './ids';
+import { fitNegatives, formatNegResult, negativesOf } from './negatives';
 import type {
   DateKey,
   Exercise,
@@ -23,7 +24,7 @@ export const PLACEHOLDER_TARGET: Record<ExerciseKind, number[]> = {
 };
 
 /** Values logged for one set: one number, or one per side. */
-export type SetValues = { value: number } | { left: number; right: number };
+export type SetValues = { value: number; negatives?: number } | { left: number; right: number };
 
 const emptySet = (): SetEntry => ({ id: newId() });
 
@@ -57,13 +58,19 @@ export function createSession(args: {
     warmupDone: [],
     exercises: args.template.exercises
       .filter((te) => args.exerciseById.has(te.exerciseId))
-      .map((te) => ({
-        id: newId(),
-        exerciseId: te.exerciseId,
-        templateExerciseId: te.id,
-        target: [...te.target],
-        sets: te.target.map(emptySet),
-      })),
+      .map((te) => {
+        const row: SessionExercise = {
+          id: newId(),
+          exerciseId: te.exerciseId,
+          templateExerciseId: te.id,
+          target: [...te.target],
+          sets: te.target.map(emptySet),
+        };
+        // Superset training extras, only when the plan has them.
+        if (negativesOf(args.exerciseById.get(te.exerciseId))) row.negatives = fitNegatives(te.negatives, te.target.length);
+        if (te.supersetWithPrev) row.supersetWithPrev = true;
+        return row;
+      }),
     notes: '',
     rpe: null,
   };
@@ -83,7 +90,9 @@ function mapSet(s: Session, exId: ID, setId: ID, fn: (set: SetEntry) => SetEntry
 export function logSet(s: Session, exId: ID, setId: ID, values: SetValues): Session {
   return mapSet(s, exId, setId, (set) =>
     'value' in values
-      ? { id: set.id, value: values.value }
+      ? typeof values.negatives === 'number'
+        ? { id: set.id, value: values.value, negatives: values.negatives }
+        : { id: set.id, value: values.value }
       : { id: set.id, left: values.left, right: values.right },
   );
 }
@@ -101,13 +110,19 @@ export function removeSet(s: Session, exId: ID, setId: ID): Session {
 }
 
 /** Adds an exercise for this session only (the workout itself is unchanged). */
-export function addExercise(s: Session, exercise: Exercise, target: readonly number[]): Session {
+export function addExercise(
+  s: Session,
+  exercise: Exercise,
+  target: readonly number[],
+  negatives?: readonly number[],
+): Session {
   const added: SessionExercise = {
     id: newId(),
     exerciseId: exercise.id,
     target: [...target],
     sets: target.map(emptySet),
   };
+  if (negatives) added.negatives = [...negatives];
   return { ...s, exercises: [...s.exercises, added] };
 }
 
@@ -117,11 +132,14 @@ export function swapExercise(
   exId: ID,
   exercise: Exercise,
   target: readonly number[],
+  negatives?: readonly number[],
 ): Session {
   return mapExercise(s, exId, (e) => {
     const original = e.swappedFromExerciseId ?? e.exerciseId;
+    const { negatives: _old, ...rest } = e;
     return {
-      ...e,
+      ...rest,
+      ...(negatives ? { negatives: [...negatives] } : {}),
       exerciseId: exercise.id,
       // Swapping back to the original undoes the swap.
       swappedFromExerciseId: exercise.id === original ? undefined : original,
@@ -160,6 +178,17 @@ export function defaultTargetFor(exercise: Exercise, templates: readonly Workout
   return [...PLACEHOLDER_TARGET[exercise.kind]];
 }
 
+/** The negatives target an exercise has in a workout (undefined if it has no negatives). */
+export function defaultNegativesFor(exercise: Exercise, templates: readonly WorkoutTemplate[]): number[] | undefined {
+  if (!negativesOf(exercise)) return undefined;
+  for (const t of templates) {
+    if (t.deletedAt) continue;
+    const te = t.exercises.find((x) => x.exerciseId === exercise.id);
+    if (te) return fitNegatives(te.negatives, te.target.length);
+  }
+  return fitNegatives(undefined, PLACEHOLDER_TARGET[exercise.kind].length);
+}
+
 export interface LastResult {
   date: DateKey;
   sets: SetEntry[];
@@ -185,6 +214,7 @@ export function lastResultFor(
 
 /** "5 · 5 · 6" or, per side, "5/5 · 5/4" (left/right). */
 export function formatResult(sets: readonly SetEntry[], unilateral: boolean): string {
+  if (!unilateral && sets.some((s) => s.negatives)) return formatNegResult(sets);
   const n = (v: number | null | undefined) => (typeof v === 'number' ? String(v) : '–');
   return sets.map((s) => (unilateral ? `${n(s.left)}/${n(s.right)}` : n(s.value))).join(' · ');
 }

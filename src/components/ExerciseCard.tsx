@@ -1,11 +1,13 @@
+import { Play } from 'lucide-react';
 import { formatTarget } from '../domain/format';
+import { formatNegTarget, negativesOf, negTargetForSet } from '../domain/negatives';
 import { formatResult, isSetLogged, targetForSet, type LastResult, type SetValues } from '../domain/session';
 import type { Exercise, SessionExercise, SetEntry } from '../domain/types';
 import { Stepper } from './Stepper';
 import { CheckIcon, MoreIcon, TimerIcon } from './icons';
 
 /** Values adjusted on a set that hasn't been logged yet (not saved). */
-export type Draft = { value?: number; left?: number; right?: number };
+export type Draft = { value?: number; left?: number; right?: number; negatives?: number };
 
 interface ExerciseCardProps {
   item: SessionExercise;
@@ -19,10 +21,15 @@ interface ExerciseCardProps {
   onAddSet: () => void;
   onRemoveSet: (setId: string) => void;
   onMenu: () => void;
+  /** Superset training: opens the guided set (reps, then negatives). */
+  onGuide?: (setId: string) => void;
+  /** Superset training: e.g. "Superset · 1 of 2". */
+  badge?: string;
 }
 
 export function ExerciseCard(props: ExerciseCardProps) {
   const { item, exercise, last } = props;
+  const neg = negativesOf(exercise) && item.negatives ? item.negatives : null;
   const loggedCount = item.sets.filter(isSetLogged).length;
   const complete = item.sets.length > 0 && loggedCount === item.sets.length;
   const lastSet = item.sets.at(-1);
@@ -31,6 +38,9 @@ export function ExerciseCard(props: ExerciseCardProps) {
     <section className="rounded-3xl bg-surface p-4">
       <header className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
+          {props.badge && (
+            <p className="mb-0.5 text-xs font-semibold tracking-wide text-accent uppercase">{props.badge}</p>
+          )}
           <h3 className="flex items-center gap-2 text-lg font-semibold">
             <span className="truncate">{exercise.name}</span>
             {complete && <CheckIcon width={18} height={18} className="shrink-0 text-accent" />}
@@ -38,7 +48,9 @@ export function ExerciseCard(props: ExerciseCardProps) {
           <dl className="mt-1 space-y-0.5 text-sm">
             <div className="flex gap-2">
               <dt className="w-12 text-muted">Target</dt>
-              <dd className="tabular-nums">{formatTarget(item.target, exercise.kind, exercise.unilateral)}</dd>
+              <dd className="tabular-nums">
+                {neg ? formatNegTarget(item.target, neg) : formatTarget(item.target, exercise.kind, exercise.unilateral)}
+              </dd>
             </div>
             <div className="flex gap-2">
               <dt className="w-12 text-muted">Last</dt>
@@ -74,6 +86,8 @@ export function ExerciseCard(props: ExerciseCardProps) {
             index={i}
             set={set}
             target={targetForSet(item.target, i)}
+            negTarget={neg ? negTargetForSet(neg, i) : null}
+            onGuide={props.onGuide && neg ? () => props.onGuide!(set.id) : undefined}
             exercise={exercise}
             draft={props.drafts[set.id]}
             onDraft={(d) => props.onDraft(set.id, d)}
@@ -110,6 +124,9 @@ interface SetRowProps {
   index: number;
   set: SetEntry;
   target: number;
+  /** Negatives target for this set, or null for exercises without negatives. */
+  negTarget: number | null;
+  onGuide?: () => void;
   exercise: Exercise;
   draft?: Draft;
   onDraft: (d: Draft) => void;
@@ -118,7 +135,7 @@ interface SetRowProps {
   onTimer: () => void;
 }
 
-function SetRow({ index, set, target, exercise, draft, onDraft, onLog, onClear, onTimer }: SetRowProps) {
+function SetRow({ index, set, target, negTarget, onGuide, exercise, draft, onDraft, onLog, onClear, onTimer }: SetRowProps) {
   const logged = isSetLogged(set);
   const step = exercise.kind === 'hold' ? 5 : 1;
   const unit = exercise.kind === 'hold' ? 'seconds' : 'reps';
@@ -128,7 +145,8 @@ function SetRow({ index, set, target, exercise, draft, onDraft, onLog, onClear, 
   const left = logged ? (set.left ?? target) : (draft?.left ?? target);
   const right = logged ? (set.right ?? target) : (draft?.right ?? target);
 
-  const current: SetValues = exercise.unilateral ? { left, right } : { value };
+  const negs = negTarget === null ? null : logged ? (set.negatives ?? 0) : (draft?.negatives ?? negTarget);
+  const current: SetValues = exercise.unilateral ? { left, right } : negs === null ? { value } : { value, negatives: negs };
 
   // Adjusting a logged set saves straight away; otherwise it's a draft.
   const change = (patch: Draft) => {
@@ -136,7 +154,9 @@ function SetRow({ index, set, target, exercise, draft, onDraft, onLog, onClear, 
     onLog(
       exercise.unilateral
         ? { left: patch.left ?? left, right: patch.right ?? right }
-        : { value: patch.value ?? value },
+        : negs === null
+          ? { value: patch.value ?? value }
+          : { value: patch.value ?? value, negatives: patch.negatives ?? negs },
     );
   };
 
@@ -156,10 +176,32 @@ function SetRow({ index, set, target, exercise, draft, onDraft, onLog, onClear, 
             <Stepper label="L" value={left} step={step} pending={!logged} onChange={(v) => change({ left: v })} ariaLabel={`set ${index + 1} left ${unit}`} />
             <Stepper label="R" value={right} step={step} pending={!logged} onChange={(v) => change({ right: v })} ariaLabel={`set ${index + 1} right ${unit}`} />
           </>
+        ) : negs !== null ? (
+          <>
+            <div className="flex items-center gap-1">
+              <span className="w-7 text-xs font-semibold text-muted">reps</span>
+              <Stepper value={value} step={1} pending={!logged} onChange={(v) => change({ value: v })} ariaLabel={`set ${index + 1} reps`} />
+            </div>
+            <div className="flex items-center gap-1">
+              <span className="w-7 text-xs font-semibold text-muted">neg</span>
+              <Stepper value={negs} step={1} pending={!logged} onChange={(v) => change({ negatives: v })} ariaLabel={`set ${index + 1} negatives`} />
+            </div>
+          </>
         ) : (
           <Stepper value={value} step={step} pending={!logged} onChange={(v) => change({ value: v })} ariaLabel={`set ${index + 1} ${unit}`} />
         )}
       </div>
+
+      {onGuide && !logged && (
+        <button
+          type="button"
+          aria-label={`Guide set ${index + 1}`}
+          onClick={onGuide}
+          className="grid h-11 w-11 place-items-center rounded-xl text-accent active:bg-surface-2"
+        >
+          <Play size={22} strokeWidth={2} />
+        </button>
+      )}
 
       {exercise.kind === 'hold' && (
         <button

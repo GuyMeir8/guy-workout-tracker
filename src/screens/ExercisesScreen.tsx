@@ -4,11 +4,16 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { format, parseISO } from "date-fns";
 import { db } from "../db/db";
 import { createExercise, updateExercise, updateTemplate } from "../db/edit";
-import { setTemplateTarget } from "../domain/editing";
+import { setTemplateNegTarget, setTemplateTarget } from "../domain/editing";
+import { negativesOf } from "../domain/negatives";
+import { NegTargetEditor } from "../components/NegTargetEditor";
+import { useSettings } from "../hooks/useAppData";
 import { formatResult, isSetLogged } from "../domain/session";
 import {
+  DEFAULT_NEGATIVES,
   DEFAULT_STEP,
   type Exercise,
+  type NegativesConfig,
   type ExerciseKind,
 } from "../domain/types";
 import { NotesField } from "../components/NotesField";
@@ -129,6 +134,7 @@ export function ExercisesScreen() {
 /** One exercise: its settings, its targets in each workout, and recent results. */
 export function ExerciseScreen() {
   const { id = "" } = useParams();
+  const settings = useSettings();
   const data = useLiveQuery(async () => {
     const [exercise, templates, sessions] = await Promise.all([
       db.exercises.get(id),
@@ -145,6 +151,10 @@ export function ExerciseScreen() {
   const save = (changes: Partial<Exercise>) =>
     void updateExercise(e.id, changes);
   const unit = e.kind === "hold" ? "s" : undefined;
+  const neg = negativesOf(e);
+  const showNegatives = !!settings?.supersetTraining || !!e.negatives;
+  const setNeg = (changes: Partial<NegativesConfig>) =>
+    save({ negatives: { ...(e.negatives ?? DEFAULT_NEGATIVES), ...changes } });
 
   const uses = data.templates
     .filter((t) => !t.deletedAt)
@@ -199,6 +209,7 @@ export function ExerciseScreen() {
           onChange={(unilateral) => save({ unilateral })}
         />
       </div>
+      {!neg && (
       <div className="mt-2 flex items-center justify-between rounded-2xl bg-surface p-2 pl-4">
         <span>
           <span className="block">Progression step</span>
@@ -237,6 +248,59 @@ export function ExerciseScreen() {
           </button>
         </span>
       </div>
+      )}
+
+      {showNegatives && (
+        <>
+          <SectionTitle>Negatives</SectionTitle>
+          {e.kind !== "reps" || e.unilateral ? (
+            <p className="text-sm text-muted">
+              Negatives are for reps exercises done with both sides together.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <SwitchRow
+                label="Negatives"
+                hint="Real reps plus slow lowering reps, e.g. 3+2"
+                checked={!!e.negatives}
+                onChange={(on) =>
+                  save({ negatives: on ? DEFAULT_NEGATIVES : null })
+                }
+              />
+              {neg && (
+                <>
+                  <CountRow
+                    label="Most negatives per set"
+                    hint="After that, +1 real rep and negatives back to 0"
+                    value={neg.max}
+                    min={1}
+                    max={10}
+                    onChange={(max) => setNeg({ max })}
+                  />
+                  <CountRow
+                    label="Time to get up"
+                    hint="Before each negative"
+                    value={neg.upSec}
+                    unit="s"
+                    min={1}
+                    max={30}
+                    onChange={(upSec) => setNeg({ upSec })}
+                  />
+                  <CountRow
+                    label="Time to lower"
+                    hint="How slowly to go down"
+                    value={neg.downSec}
+                    unit="s"
+                    min={1}
+                    max={60}
+                    onChange={(downSec) => setNeg({ downSec })}
+                  />
+                </>
+              )}
+            </div>
+          )}
+        </>
+      )}
 
       <SectionTitle>Target</SectionTitle>
       {uses.length === 0 ? (
@@ -253,17 +317,31 @@ export function ExerciseScreen() {
                   <span className="text-muted"> (per side)</span>
                 )}
               </p>
-              <TargetEditor
-                label={`Target in workout ${t.code}`}
-                value={row.target}
-                step={e.kind === "hold" ? 5 : 1}
-                unit={unit}
-                onChange={(target) =>
-                  void updateTemplate(t.id, (x) =>
-                    setTemplateTarget(x, row.id, target),
-                  )
-                }
-              />
+              {neg ? (
+                <NegTargetEditor
+                  label={`Target in workout ${t.code}`}
+                  target={row.target}
+                  negatives={row.negatives}
+                  max={neg.max}
+                  onChange={(target, negatives) =>
+                    void updateTemplate(t.id, (x) =>
+                      setTemplateNegTarget(x, row.id, target, negatives),
+                    )
+                  }
+                />
+              ) : (
+                <TargetEditor
+                  label={`Target in workout ${t.code}`}
+                  value={row.target}
+                  step={e.kind === "hold" ? 5 : 1}
+                  unit={unit}
+                  onChange={(target) =>
+                    void updateTemplate(t.id, (x) =>
+                      setTemplateTarget(x, row.id, target),
+                    )
+                  }
+                />
+              )}
             </div>
           ))}
         </div>
@@ -311,6 +389,58 @@ export function ExerciseScreen() {
           ? "Archived exercises are hidden from the lists you pick from. History is kept."
           : "Archiving hides it from the lists you pick from. History is kept, and workouts that use it keep it."}
       </p>
+    </div>
+  );
+}
+
+/** A setting with − / + buttons. */
+function CountRow({
+  label,
+  hint,
+  value,
+  unit,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  value: number;
+  unit?: string;
+  min: number;
+  max: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between rounded-2xl bg-surface p-2 pl-4">
+      <span>
+        <span className="block">{label}</span>
+        {hint && <span className="block text-xs text-muted">{hint}</span>}
+      </span>
+      <span className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-label={`${label}: less`}
+          disabled={value <= min}
+          onClick={() => onChange(value - 1)}
+          className="grid h-11 w-11 place-items-center rounded-xl bg-surface-2 text-muted disabled:opacity-30"
+        >
+          <MinusIcon width={18} height={18} />
+        </button>
+        <span className="w-12 text-center font-semibold tabular-nums">
+          {value}
+          {unit ? ` ${unit}` : ""}
+        </span>
+        <button
+          type="button"
+          aria-label={`${label}: more`}
+          disabled={value >= max}
+          onClick={() => onChange(value + 1)}
+          className="grid h-11 w-11 place-items-center rounded-xl bg-surface-2 text-muted disabled:opacity-30"
+        >
+          <PlusIcon width={18} height={18} />
+        </button>
+      </span>
     </div>
   );
 }

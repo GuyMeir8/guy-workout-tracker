@@ -39,7 +39,23 @@ export interface Exercise extends Entity {
   notes?: string;
   /** Hidden from pickers, history kept. */
   archived: boolean;
+  /**
+   * Superset training: sets also have negatives (slow lowering reps), with a
+   * guided countdown. Only for reps exercises done with both sides together.
+   */
+  negatives?: NegativesConfig | null;
 }
+
+export interface NegativesConfig {
+  /** Most negatives per set: past this, a real rep is added and negatives go back to 0. */
+  max: number;
+  /** Seconds to get to the top before each negative. */
+  upSec: number;
+  /** Seconds to lower. */
+  downSec: number;
+}
+
+export const DEFAULT_NEGATIVES: NegativesConfig = { max: 4, upSec: 5, downSec: 15 };
 
 export const DEFAULT_STEP: Record<ExerciseKind, number> = {
   reps: 1,
@@ -65,6 +81,10 @@ export interface TemplateExercise {
    * `target.length`. For unilateral exercises it applies to each side.
    */
   target: number[];
+  /** Negatives per set, next to `target` (exercises with negatives only). */
+  negatives?: number[];
+  /** Superset training: done together with the exercise above it. */
+  supersetWithPrev?: boolean;
 }
 
 export interface WorkoutTemplate extends Entity {
@@ -74,6 +94,8 @@ export interface WorkoutTemplate extends Entity {
   name: string;
   warmup: WarmupItem[];
   exercises: TemplateExercise[];
+  /** Superset training: the workout starts with a run, logged on the workout screen. */
+  startWithRun?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -89,6 +111,8 @@ export interface SetEntry {
   value?: number | null;
   left?: number | null;
   right?: number | null;
+  /** Negatives done in this set (exercises with negatives only). */
+  negatives?: number | null;
 }
 
 export interface SessionExercise {
@@ -102,6 +126,10 @@ export interface SessionExercise {
   target: number[];
   sets: SetEntry[];
   notes?: string;
+  /** Negatives target per set, copied from the workout plan. */
+  negatives?: number[];
+  /** Done together with the exercise above it (superset). */
+  supersetWithPrev?: boolean;
 }
 
 export type SessionStatus = 'in_progress' | 'completed';
@@ -185,5 +213,9 @@ export interface Settings {
   todayCards?: string[];
   /** The user's own activity types, e.g. Bouldering. Kept after their card is removed, for history. */
   customActivities?: CustomActivityType[];
+  /** Superset training options: run first, supersets, negatives (off by default). */
+  supersetTraining?: boolean;
+  /** Short rest between the exercises of a superset (default 30 s). */
+  supersetRestSec?: number;
   updatedAt: Timestamp;
 }

@@ -4,6 +4,7 @@
  */
 
 import { suggestNextTarget } from './progression';
+import { negativesOf, suggestNegTarget } from './negatives';
 import { isSetLogged } from './session';
 import type { Exercise, ID, Session, SessionExercise, WorkoutTemplate } from './types';
 
@@ -23,6 +24,8 @@ export interface ReviewItem {
   templateExerciseId?: ID;
   /** Suggested next target (same as today's target unless progressed). */
   suggested: number[];
+  /** Suggested next negatives, for exercises with negatives. */
+  suggestedNegatives?: number[];
 }
 
 export function buildReview(
@@ -37,28 +40,39 @@ export function buildReview(
     if (!exercise) continue;
     const inPlan =
       !!item.templateExerciseId && !item.swappedFromExerciseId && rows.has(item.templateExerciseId);
-    const { target, progressed } = suggestNextTarget(item.target, item.sets, {
-      unilateral: exercise.unilateral,
-      step: exercise.step,
-    });
+    const neg = negativesOf(exercise);
+    const negSuggestion = neg && item.negatives ? suggestNegTarget(item.target, item.negatives, item.sets, neg.max) : null;
+    const { target, progressed } =
+      negSuggestion ??
+      suggestNextTarget(item.target, item.sets, {
+        unilateral: exercise.unilateral,
+        step: exercise.step,
+      });
     out.push({
       item,
       exercise,
       outcome: progressed ? 'progressed' : item.sets.some(isSetLogged) ? 'missed' : 'not_done',
       templateExerciseId: inPlan ? item.templateExerciseId : undefined,
       suggested: target,
+      ...(negSuggestion ? { suggestedNegatives: negSuggestion.negatives } : {}),
     });
   }
   return out;
 }
 
 /** Writes the chosen targets into the workout plan. Rows not listed keep their target. */
-export function applyTargets(template: WorkoutTemplate, targets: ReadonlyMap<ID, readonly number[]>): WorkoutTemplate {
+export function applyTargets(
+  template: WorkoutTemplate,
+  targets: ReadonlyMap<ID, readonly number[]>,
+  negatives?: ReadonlyMap<ID, readonly number[]>,
+): WorkoutTemplate {
   return {
     ...template,
     exercises: template.exercises.map((te) => {
       const t = targets.get(te.id);
-      return t && t.length > 0 ? { ...te, target: [...t] } : te;
+      if (!t || t.length === 0) return te;
+      const n = negatives?.get(te.id);
+      return n ? { ...te, target: [...t], negatives: [...n] } : { ...te, target: [...t] };
     }),
   };
 }

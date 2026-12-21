@@ -75,6 +75,31 @@ export function setTemplateTarget(t: WorkoutTemplate, rowId: ID, target: readonl
   return { ...t, exercises: t.exercises.map((e) => (e.id === rowId ? { ...e, target: [...target] } : e)) };
 }
 
+/** Sets a row's reps and negatives targets together (superset training). */
+export function setTemplateNegTarget(
+  t: WorkoutTemplate,
+  rowId: ID,
+  target: readonly number[],
+  negatives: readonly number[],
+): WorkoutTemplate {
+  return {
+    ...t,
+    exercises: t.exercises.map((e) => (e.id === rowId ? { ...e, target: [...target], negatives: [...negatives] } : e)),
+  };
+}
+
+/** Links a row to the one above it as a superset, or unlinks it. */
+export function setSupersetWithPrev(t: WorkoutTemplate, rowId: ID, on: boolean): WorkoutTemplate {
+  return {
+    ...t,
+    exercises: t.exercises.map((e) => {
+      if (e.id !== rowId) return e;
+      const { supersetWithPrev: _drop, ...rest } = e;
+      return on ? { ...rest, supersetWithPrev: true } : rest;
+    }),
+  };
+}
+
 // --- Warm-up -------------------------------------------------------------------
 
 export function addWarmup(t: WorkoutTemplate, label: string, detail?: string): WorkoutTemplate {
@@ -127,5 +152,19 @@ export function setSessionTarget(s: Session, exId: ID, target: readonly number[]
       while (sets.length > target.length && !isSetLogged(sets[sets.length - 1])) sets.pop();
       return { ...e, target: [...target], sets };
     }),
+  };
+}
+
+/** Today's reps and negatives target for one exercise (superset training). */
+export function setSessionNegTarget(
+  s: Session,
+  exId: ID,
+  target: readonly number[],
+  negatives: readonly number[],
+): Session {
+  const next = setSessionTarget(s, exId, target);
+  return {
+    ...next,
+    exercises: next.exercises.map((e) => (e.id === exId ? { ...e, negatives: [...negatives] } : e)),
   };
 }

@@ -9,9 +9,13 @@ import {
   moveItem,
   removeTemplateExercise,
   removeWarmup,
+  setSupersetWithPrev,
+  setTemplateNegTarget,
   setTemplateTarget,
   updateWarmup,
 } from "../domain/editing";
+import { formatNegTarget, negativesOf } from "../domain/negatives";
+import { NegTargetEditor } from "../components/NegTargetEditor";
 import { PLACEHOLDER_TARGET, defaultTargetFor } from "../domain/session";
 import { formatTarget } from "../domain/format";
 import {
@@ -261,6 +265,7 @@ export function WorkoutEditScreen() {
     setDraft({ ...cur, template: fn(cur.template) });
   };
   const exerciseById = new Map(data.exercises.map((e) => [e.id, e]));
+  const superset = !!data.settings?.supersetTraining;
 
   /** Writes the draft (workout + its place in the rotation) to the database. */
   const persist = async () => {
@@ -327,6 +332,20 @@ export function WorkoutEditScreen() {
           }
         />
       </div>
+      {(superset || t.startWithRun) && (
+        <div className="mt-2">
+          <SwitchRow
+            label="Start with a run"
+            hint="A Run card at the top of the workout for distance and time"
+            checked={!!t.startWithRun}
+            onChange={(on) =>
+              change(({ startWithRun: _drop, ...x }) =>
+                on ? { ...x, startWithRun: true } : x,
+              )
+            }
+          />
+        </div>
+      )}
 
       <SectionTitle>Warm-up</SectionTitle>
       {t.warmup.length === 0 && (
@@ -400,12 +419,19 @@ export function WorkoutEditScreen() {
         }}
         className="space-y-2"
         itemClassName="rounded-2xl bg-surface p-2"
-        renderItem={(row, handle) => {
+        renderItem={(row, handle, i) => {
           const e = exerciseById.get(row.exerciseId);
           const name = e?.name ?? "Deleted exercise";
           const expanded = !!e && open === row.id;
+          const neg = negativesOf(e);
+          const linked = i > 0 && !!row.supersetWithPrev;
           return (
             <>
+              {linked && (
+                <p className="mb-1 px-1 text-xs font-semibold tracking-wide text-accent uppercase">
+                  Superset with the exercise above
+                </p>
+              )}
               <div className="flex items-center gap-1">
                 {handle}
                 <button
@@ -419,7 +445,9 @@ export function WorkoutEditScreen() {
                     <span className="block truncate font-medium">{name}</span>
                     {e && (
                       <span className="block text-sm text-muted tabular-nums">
-                        {formatTarget(row.target, e.kind, e.unilateral)}
+                        {neg
+                          ? formatNegTarget(row.target, row.negatives)
+                          : formatTarget(row.target, e.kind, e.unilateral)}
                       </span>
                     )}
                   </span>
@@ -445,15 +473,41 @@ export function WorkoutEditScreen() {
                   <p className="mb-2 text-sm text-muted">
                     Target{e.unilateral ? " per side" : ""}
                   </p>
-                  <TargetEditor
-                    label={`${e.name} target`}
-                    value={row.target}
-                    step={e.kind === "hold" ? 5 : 1}
-                    unit={e.kind === "hold" ? "s" : undefined}
-                    onChange={(target) =>
-                      change((x) => setTemplateTarget(x, row.id, target))
-                    }
-                  />
+                  {neg ? (
+                    <NegTargetEditor
+                      label={`${e.name} target`}
+                      target={row.target}
+                      negatives={row.negatives}
+                      max={neg.max}
+                      onChange={(target, negatives) =>
+                        change((x) =>
+                          setTemplateNegTarget(x, row.id, target, negatives),
+                        )
+                      }
+                    />
+                  ) : (
+                    <TargetEditor
+                      label={`${e.name} target`}
+                      value={row.target}
+                      step={e.kind === "hold" ? 5 : 1}
+                      unit={e.kind === "hold" ? "s" : undefined}
+                      onChange={(target) =>
+                        change((x) => setTemplateTarget(x, row.id, target))
+                      }
+                    />
+                  )}
+                  {i > 0 && (superset || row.supersetWithPrev) && (
+                    <div className="mt-3">
+                      <SwitchRow
+                        label="Superset with the exercise above"
+                        hint="Short rest between them, full rest after both"
+                        checked={!!row.supersetWithPrev}
+                        onChange={(on) =>
+                          change((x) => setSupersetWithPrev(x, row.id, on))
+                        }
+                      />
+                    </div>
+                  )}
                 </div>
               )}
             </>

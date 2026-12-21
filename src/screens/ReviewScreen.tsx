@@ -8,6 +8,8 @@ import { formatResult, loggedSetCount } from '../domain/session';
 import { formatTarget } from '../domain/format';
 import type { Exercise, ID } from '../domain/types';
 import { TargetEditor } from '../components/TargetEditor';
+import { NegTargetEditor } from '../components/NegTargetEditor';
+import { formatNegTarget, negativesOf } from '../domain/negatives';
 import { CheckIcon } from '../components/icons';
 
 const OUTCOME: Record<ReviewOutcome, { label: string; className: string }> = {
@@ -25,18 +27,26 @@ function ReviewCard({
   r,
   value,
   onChange,
+  negValue,
+  onChangeNeg,
   readOnly,
 }: {
   r: ReviewItem;
   value: number[];
   onChange: (next: number[]) => void;
+  /** Next negatives, for exercises with negatives (superset training). */
+  negValue?: number[];
+  onChangeNeg?: (target: number[], negatives: number[]) => void;
   readOnly: boolean;
 }) {
   const { exercise, item, outcome } = r;
+  const neg = negativesOf(exercise);
   const hold = exercise.kind === 'hold';
   const logged = item.sets.filter((s) => s.value != null || s.left != null || s.right != null);
   const editable = !!r.templateExerciseId && !readOnly;
-  const edited = !sameTarget(value, r.suggested);
+  const edited =
+    !sameTarget(value, r.suggested) ||
+    (!!negValue && !!r.suggestedNegatives && !sameTarget(negValue, r.suggestedNegatives));
 
   return (
     <section className="rounded-3xl bg-surface p-4">
@@ -54,7 +64,11 @@ function ReviewCard({
           {hold && logged.length ? ' s' : ''}
         </dd>
         <dt className="text-muted">Target</dt>
-        <dd className="tabular-nums">{formatTarget(item.target, exercise.kind, exercise.unilateral)}</dd>
+        <dd className="tabular-nums">
+          {neg && item.negatives
+            ? formatNegTarget(item.target, item.negatives)
+            : formatTarget(item.target, exercise.kind, exercise.unilateral)}
+        </dd>
       </dl>
 
       {editable ? (
@@ -64,22 +78,44 @@ function ReviewCard({
               Next time{exercise.unilateral ? ' (per side)' : ''}
             </span>
             {edited ? (
-              <button type="button" onClick={() => onChange(r.suggested)} className="h-8 text-sm font-medium text-accent">
+              <button
+                type="button"
+                onClick={() =>
+                  negValue && r.suggestedNegatives && onChangeNeg
+                    ? onChangeNeg(r.suggested, r.suggestedNegatives)
+                    : onChange(r.suggested)
+                }
+                className="h-8 text-sm font-medium text-accent"
+              >
                 Reset
               </button>
             ) : (
               <span className="text-xs text-muted">
-                {outcome === 'progressed' ? `+${exercise.step}${hold ? ' s' : ''} suggested` : 'Same target'}
+                {outcome !== 'progressed'
+                  ? 'Same target'
+                  : negValue
+                    ? 'One step up suggested'
+                    : `+${exercise.step}${hold ? ' s' : ''} suggested`}
               </span>
             )}
           </div>
-          <TargetEditor
-            label={`${exercise.name} next target`}
-            value={value}
-            onChange={onChange}
-            step={exercise.step}
-            unit={hold ? 's' : undefined}
-          />
+          {neg && negValue && onChangeNeg ? (
+            <NegTargetEditor
+              label={`${exercise.name} next target`}
+              target={value}
+              negatives={negValue}
+              max={neg.max}
+              onChange={onChangeNeg}
+            />
+          ) : (
+            <TargetEditor
+              label={`${exercise.name} next target`}
+              value={value}
+              onChange={onChange}
+              step={exercise.step}
+              unit={hold ? 's' : undefined}
+            />
+          )}
         </div>
       ) : (
         !readOnly && (
@@ -98,6 +134,7 @@ export function ReviewScreen() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const [edits, setEdits] = useState<Record<ID, number[]>>({});
+  const [negEdits, setNegEdits] = useState<Record<ID, number[]>>({});
   const [saving, setSaving] = useState(false);
 
   const data = useLiveQuery(async () => {
@@ -118,6 +155,7 @@ export function ReviewScreen() {
 
   const reviewed = !!session.reviewedAt;
   const valueOf = (r: ReviewItem) => edits[r.item.id] ?? r.suggested;
+  const negOf = (r: ReviewItem) => (r.suggestedNegatives ? (negEdits[r.item.id] ?? r.suggestedNegatives) : undefined);
   const planItems = review.filter((r) => r.templateExerciseId);
   const progressedCount = review.filter((r) => r.outcome === 'progressed').length;
   const minutes = minutesBetween(session.startedAt, session.finishedAt);
@@ -125,8 +163,14 @@ export function ReviewScreen() {
   const finish = async (keepTargets: boolean) => {
     setSaving(true);
     const targets = new Map<ID, number[]>();
-    if (!keepTargets) for (const r of planItems) targets.set(r.templateExerciseId!, valueOf(r));
-    await saveReview(session.id, targets);
+    const negatives = new Map<ID, number[]>();
+    if (!keepTargets)
+      for (const r of planItems) {
+        targets.set(r.templateExerciseId!, valueOf(r));
+        const n = negOf(r);
+        if (n) negatives.set(r.templateExerciseId!, n);
+      }
+    await saveReview(session.id, targets, negatives);
     navigate('/', { replace: true });
   };
 
@@ -161,6 +205,11 @@ export function ReviewScreen() {
             readOnly={reviewed}
             value={valueOf(r)}
             onChange={(next) => setEdits((e) => ({ ...e, [r.item.id]: next }))}
+            negValue={negOf(r)}
+            onChangeNeg={(t, n) => {
+              setEdits((e) => ({ ...e, [r.item.id]: t }));
+              setNegEdits((e) => ({ ...e, [r.item.id]: n }));
+            }}
           />
         ))}
       </div>

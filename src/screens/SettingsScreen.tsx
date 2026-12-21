@@ -9,7 +9,8 @@ import { SyncCard } from '../components/SyncCard';
 import { BackupCard } from '../components/BackupCard';
 import { ExportCard } from '../components/ExportCard';
 import { TimerAlertsRow } from '../components/TimerAlertsRow';
-import { LinkRow, MoveButtons } from '../components/ui';
+import { LinkRow, MoveButtons, SwitchRow } from '../components/ui';
+import { supersetRestOf } from '../domain/superset';
 import { createTemplate } from '../db/edit';
 import { cleanRotation, moveItem } from '../domain/editing';
 import { useNavigate } from 'react-router';
@@ -38,6 +39,8 @@ export function SettingsScreen() {
   };
 
   const setRest = (sec: number) => updateSettings({ restTimerSec: Math.min(600, Math.max(15, sec)) });
+  const supersetRest = supersetRestOf(settings);
+  const setSupersetRest = (sec: number) => updateSettings({ supersetRestSec: Math.min(300, Math.max(0, sec)) });
   const active = (templates ?? []).filter((t) => !t.deletedAt);
   const rotation = cleanRotation(settings.rotation, active);
   const byId = new Map(active.map((t) => [t.id, t]));
@@ -174,6 +177,48 @@ export function SettingsScreen() {
         <p className="mt-2 text-xs text-muted">
           Rotation: {inRotation.map((t) => t.code).join(' → ') || 'empty'}. The arrows change the order.
         </p>
+      </Section>
+
+      <Section title="Superset training">
+        <SwitchRow
+          label="Superset training"
+          hint="Run first, supersets and negatives with a guided countdown"
+          checked={!!settings.supersetTraining}
+          onChange={(supersetTraining) => updateSettings({ supersetTraining })}
+        />
+        {settings.supersetTraining && (
+          <>
+            <div className="mt-2 flex items-center justify-between rounded-2xl bg-surface p-2 pl-4">
+              <span>
+                <span className="block">Rest inside a superset</span>
+                <span className="block text-xs text-muted">Between its exercises; the full rest comes after the last</span>
+              </span>
+              <span className="flex items-center gap-1">
+                <button
+                  type="button"
+                  aria-label="Shorter superset rest"
+                  onClick={() => setSupersetRest(supersetRest - 5)}
+                  className="grid h-11 w-11 place-items-center rounded-xl bg-surface-2 active:bg-line"
+                >
+                  <MinusIcon width={18} height={18} />
+                </button>
+                <span className="w-12 text-center font-semibold tabular-nums">{supersetRest} s</span>
+                <button
+                  type="button"
+                  aria-label="Longer superset rest"
+                  onClick={() => setSupersetRest(supersetRest + 5)}
+                  className="grid h-11 w-11 place-items-center rounded-xl bg-surface-2 active:bg-line"
+                >
+                  <PlusIcon width={18} height={18} />
+                </button>
+              </span>
+            </div>
+            <p className="mt-2 text-xs text-muted">
+              Set these up when you edit a workout (start with a run, superset with the exercise above) and in the
+              exercise library (negatives).
+            </p>
+          </>
+        )}
       </Section>
 
       <Section title="Today screen">

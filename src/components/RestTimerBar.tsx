@@ -12,6 +12,8 @@ interface RestTimerBarProps {
   totalSec: number;
   onAdjust: (deltaSec: number) => void;
   onDismiss: () => void;
+  /** Superset training: the exercise that comes next, shown with the time. */
+  next?: string;
 }
 
 const ASKED_KEY = 'timerAlerts.asked';
@@ -22,7 +24,7 @@ const WARN_SEC = 10;
  * While you're in another app it shows as a phone notification and still
  * beeps at zero.
  */
-export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss }: RestTimerBarProps) {
+export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss, next }: RestTimerBarProps) {
   const now = useNow(250);
   const remaining = (endsAt - now) / 1000;
   const done = remaining <= 0;
@@ -40,15 +42,15 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss }: RestTime
     setBackgroundTimer({
       label: 'Rest',
       endsAt,
-      doneTitle: 'Rest done – go!',
-      doneBody: 'Time for your next set.',
+      doneTitle: next ? `Go – ${next}` : 'Rest done – go!',
+      doneBody: next ? `Time for ${next}.` : 'Time for your next set.',
       warnBefore: WARN_SEC,
     });
     return () => {
       cancels.forEach((c) => c());
       setBackgroundTimer(null);
     };
-  }, [endsAt]);
+  }, [endsAt, next]);
 
   // Floating window over other apps (picture-in-picture), opened with the pop-out button.
   const frameFor = useRef<() => PipFrame>(() => ({ label: 'Rest', text: '', progress: 0, done: false }));
@@ -111,7 +113,10 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss }: RestTime
         />
         <div className="relative flex h-16 items-center gap-2 pr-2 pl-4">
           <div className="flex-1">
-            <div className="text-xs text-muted">{done ? 'Rest done' : 'Rest'}</div>
+            <div className="truncate text-xs text-muted">
+              {done ? 'Rest done' : 'Rest'}
+              {next ? ` · next: ${next}` : ''}
+            </div>
             <div className={`text-2xl font-semibold tabular-nums ${done ? 'text-accent' : ''}`}>
               {done ? 'Go!' : formatClock(remaining)}
             </div>

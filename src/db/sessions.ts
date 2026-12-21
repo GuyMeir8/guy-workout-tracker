@@ -35,8 +35,37 @@ export async function startSession(templateId: ID): Promise<ID> {
 }
 
 /** Soft-deletes a session (kept as a tombstone so deletions can sync later). */
-export function discardSession(id: ID): Promise<void> {
-  return updateSession(id, (s) => ({ ...s, deletedAt: nowIso() }));
+export async function discardSession(id: ID): Promise<void> {
+  await updateSession(id, (s) => ({ ...s, deletedAt: nowIso() }));
+  // A run logged inside the workout goes with it.
+  const run = await db.activities.get(sessionRunId(id));
+  if (run && !run.deletedAt) await db.activities.update(run.id, { deletedAt: nowIso(), updatedAt: nowIso() });
+}
+
+/** Id of the run logged on a workout's Run card (superset training). */
+export const sessionRunId = (sessionId: ID) => `run-${sessionId}`;
+
+/** Saves the run logged on a workout's Run card as a normal running activity. */
+export async function saveSessionRun(session: Session, km: number | null, durationSec: number): Promise<void> {
+  const id = sessionRunId(session.id);
+  const now = nowIso();
+  const old = await db.activities.get(id);
+  await db.activities.put({
+    id,
+    createdAt: old?.createdAt ?? now,
+    updatedAt: now,
+    deletedAt: null,
+    date: session.date,
+    typeId: 'run',
+    durationSec,
+    data: km ? { ...(old?.data ?? {}), distanceKm: km } : {},
+    notes: old?.notes,
+  });
+}
+
+export async function deleteSessionRun(sessionId: ID): Promise<void> {
+  const now = nowIso();
+  await db.activities.update(sessionRunId(sessionId), { deletedAt: now, updatedAt: now });
 }
 
 /**
@@ -44,13 +73,17 @@ export function discardSession(id: ID): Promise<void> {
  * workout plan and marks the session as reviewed, in one step.
  * Pass an empty map to keep all targets as they are.
  */
-export async function saveReview(sessionId: ID, targets: ReadonlyMap<ID, readonly number[]>): Promise<void> {
+export async function saveReview(
+  sessionId: ID,
+  targets: ReadonlyMap<ID, readonly number[]>,
+  negatives?: ReadonlyMap<ID, readonly number[]>,
+): Promise<void> {
   await db.transaction('rw', db.sessions, db.templates, async () => {
     const session = await db.sessions.get(sessionId);
     if (!session) return;
     if (targets.size > 0) {
       const template = await db.templates.get(session.templateId);
-      if (template) await db.templates.put(applyTargets(template, targets));
+      if (template) await db.templates.put(applyTargets(template, targets, negatives));
     }
     await db.sessions.put({ ...session, reviewedAt: nowIso() });
   });
