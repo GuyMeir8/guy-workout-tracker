@@ -189,14 +189,16 @@ function NumberPad({
   }, []);
 
   // Tapping anywhere else closes the pad (tapping another number box switches to it).
+  // On click, not on touch-down: closing moves the page/sheet back down, and doing
+  // that mid-tap made the tap miss its button (e.g. Save in the weight sheet).
   useEffect(() => {
-    const onDown = (e: PointerEvent) => {
+    const onClick = (e: MouseEvent) => {
       const t = e.target as Element | null;
       if (!t || ref.current?.contains(t) || t.closest('[data-number-input]')) return;
       setActive(null);
     };
-    document.addEventListener('pointerdown', onDown, true);
-    return () => document.removeEventListener('pointerdown', onDown, true);
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
   }, []);
 
   const key = 'pad-key h-[3.25rem] rounded-[10px] text-[1.625rem] leading-none text-fg tabular-nums';
