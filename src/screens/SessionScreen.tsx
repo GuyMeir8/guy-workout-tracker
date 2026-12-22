@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { Timer } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { discardSession, updateSession } from '../db/sessions';
@@ -34,6 +35,8 @@ import { NegativesGuide } from '../components/NegativesGuide';
 import { NegTargetEditor } from '../components/NegTargetEditor';
 import { negativesOf, negTargetForSet } from '../domain/negatives';
 import { inSuperset, nextInSuperset, supersetRestOf } from '../domain/superset';
+import { WarmupTimer } from '../components/WarmupTimer';
+import { parseWarmupAmount } from '../domain/warmup';
 import { Sheet } from '../components/Sheet';
 import { BackIcon, CheckIcon, ChevronIcon, MoreIcon } from '../components/icons';
 import { formatClock, useNow } from '../hooks/useNow';
@@ -50,6 +53,7 @@ type SheetState =
   | { kind: 'add' }
   | { kind: 'timer'; exId: string; setId: string }
   | { kind: 'guide'; exId: string; setId: string }
+  | { kind: 'warmup'; itemId: string }
   | { kind: 'session' }
   | { kind: 'finishEmpty' }
   | null;
@@ -116,6 +120,8 @@ export function SessionScreen() {
   const warmup = template?.warmup ?? [];
   const warmupDoneCount = warmup.filter((w) => session.warmupDone.includes(w.id)).length;
   const warmupComplete = warmup.length > 0 && warmupDoneCount === warmup.length;
+  const timedWarmup = sheet?.kind === 'warmup' ? warmup.find((w) => w.id === sheet.itemId) : undefined;
+  const timedAmount = parseWarmupAmount(timedWarmup?.detail);
   const showWarmup = warmupOpen ?? !warmupComplete;
   const restSec = data.settings?.restTimerSec ?? 120;
   const autoRest = data.settings?.restTimerAuto ?? true;
@@ -223,25 +229,63 @@ export function SessionScreen() {
               <ul className="px-2 pb-2">
                 {warmup.map((w) => {
                   const done = session.warmupDone.includes(w.id);
+                  const amount = parseWarmupAmount(w.detail);
+                  const timed = amount.unit === 'sec' && !!amount.value;
+                  const toggle = () => {
+                    unlockAudio();
+                    void change((s) => toggleWarmup(s, w.id));
+                  };
+                  const box = (
+                    <span
+                      className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg border transition-colors ${
+                        done ? 'border-accent bg-accent text-accent-fg' : 'border-edge'
+                      }`}
+                    >
+                      {done && <CheckIcon width={16} height={16} />}
+                    </span>
+                  );
+                  const label = <span className={`flex-1 ${done ? 'text-muted line-through' : ''}`}>{w.label}</span>;
+                  // In seconds: the box ticks it off, the rest of the row opens the timer.
+                  if (timed)
+                    return (
+                      <li key={w.id} className="flex items-stretch">
+                        <button
+                          type="button"
+                          aria-pressed={done}
+                          aria-label={`${w.label} done`}
+                          onClick={toggle}
+                          className="grid min-h-12 w-11 shrink-0 place-items-center rounded-2xl active:bg-surface-2"
+                        >
+                          {box}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Start timer for ${w.label}, ${w.detail}`}
+                          onClick={() => {
+                            unlockAudio();
+                            setRest(null);
+                            setSheet({ kind: 'warmup', itemId: w.id });
+                          }}
+                          className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-2xl py-2 pr-2 pl-1 text-left active:bg-surface-2"
+                        >
+                          {label}
+                          <span className="flex shrink-0 items-center gap-1.5 rounded-lg border border-edge px-2 py-1 text-sm text-accent">
+                            <Timer size={16} strokeWidth={1.75} aria-hidden="true" />
+                            {w.detail}
+                          </span>
+                        </button>
+                      </li>
+                    );
                   return (
                     <li key={w.id}>
                       <button
                         type="button"
                         aria-pressed={done}
-                        onClick={() => {
-                          unlockAudio();
-                          void change((s) => toggleWarmup(s, w.id));
-                        }}
+                        onClick={toggle}
                         className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 py-2 text-left active:bg-surface-2"
                       >
-                        <span
-                          className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg border transition-colors ${
-                            done ? 'border-accent bg-accent text-accent-fg' : 'border-edge'
-                          }`}
-                        >
-                          {done && <CheckIcon width={16} height={16} />}
-                        </span>
-                        <span className={`flex-1 ${done ? 'text-muted line-through' : ''}`}>{w.label}</span>
+                        {box}
+                        {label}
                         {w.detail && <span className="text-sm text-muted">{w.detail}</span>}
                       </button>
                     </li>
@@ -457,6 +501,22 @@ export function SessionScreen() {
               Save
             </button>
           </>
+        )}
+      </Sheet>
+
+      {/* Warm-up timer */}
+      <Sheet open={!!timedWarmup} title={timedWarmup?.label ?? ''} onClose={closeSheet}>
+        {timedWarmup && (
+          <WarmupTimer
+            key={timedWarmup.id}
+            name={timedWarmup.label}
+            sec={timedAmount.value ?? 0}
+            perSide={timedAmount.perSide}
+            onDone={() =>
+              void change((s) => (s.warmupDone.includes(timedWarmup.id) ? s : toggleWarmup(s, timedWarmup.id)))
+            }
+            onClose={closeSheet}
+          />
         )}
       </Sheet>
 

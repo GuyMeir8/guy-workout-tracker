@@ -33,3 +33,41 @@ export function formatWarmupAmount(a: WarmupAmount): string {
   const body = a.unit === 'sec' ? `${a.value} s` : `${a.value} rep${a.value === 1 ? '' : 's'}`;
   return a.perSide ? `${body} / side` : body;
 }
+
+/** Get-ready time before the first side, and the time to change sides. */
+export const WARMUP_READY_SEC = 3;
+export const WARMUP_SWITCH_SEC = 5;
+
+export interface WarmupPhase {
+  kind: 'ready' | 'hold' | 'switch' | 'done';
+  /** Per side only: the side being held (or coming up next). */
+  side: 'left' | 'right' | null;
+  /** When the phase ends (ms since epoch). */
+  endsAt: number;
+  /** Length of the phase in seconds. */
+  total: number;
+}
+
+/** Every step of a timed warm-up item, in order: get ready → hold, or left → switch → right. */
+export function warmupPhases(startAt: number, sec: number, perSide: boolean): WarmupPhase[] {
+  const steps: Omit<WarmupPhase, 'endsAt'>[] = perSide
+    ? [
+        { kind: 'ready', side: 'left', total: WARMUP_READY_SEC },
+        { kind: 'hold', side: 'left', total: sec },
+        { kind: 'switch', side: 'right', total: WARMUP_SWITCH_SEC },
+        { kind: 'hold', side: 'right', total: sec },
+      ]
+    : [
+        { kind: 'ready', side: null, total: WARMUP_READY_SEC },
+        { kind: 'hold', side: null, total: sec },
+      ];
+  let at = startAt;
+  return steps.map((s) => ({ ...s, endsAt: (at += s.total * 1000) }));
+}
+
+/** The step running at `now`; `done` once the last one is over. */
+export function warmupPhaseAt(phases: WarmupPhase[], now: number): WarmupPhase {
+  return (
+    phases.find((p) => now < p.endsAt) ?? { kind: 'done', side: null, endsAt: phases[phases.length - 1].endsAt, total: 0 }
+  );
+}
