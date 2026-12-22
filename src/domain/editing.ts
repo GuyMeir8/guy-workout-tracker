@@ -114,6 +114,17 @@ export function updateWarmup(t: WorkoutTemplate, id: ID, label: string, detail?:
   };
 }
 
+/**
+ * Gives `t` a copy of `warmup` (new ids, so each workout's warm-up can be
+ * edited on its own afterwards). Replaces the warm-up it had.
+ */
+export function copyWarmupInto(t: WorkoutTemplate, warmup: WarmupItem[]): WorkoutTemplate {
+  return {
+    ...t,
+    warmup: warmup.map((w) => ({ id: newId(), label: w.label, ...(w.detail ? { detail: w.detail } : {}) })),
+  };
+}
+
 export function removeWarmup(t: WorkoutTemplate, id: ID): WorkoutTemplate {
   return { ...t, warmup: t.warmup.filter((w) => w.id !== id) };
 }

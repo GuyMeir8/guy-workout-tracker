@@ -163,3 +163,16 @@ describe('warm-up amounts', () => {
     for (const c of cases) expect(parseWarmupAmount(formatWarmupAmount(c))).toEqual(c);
   });
 });
+
+describe('copyWarmupInto', () => {
+  it('replaces the warm-up with a copy that has its own ids', async () => {
+    const { copyWarmupInto } = await import('./editing');
+    const { templates } = buildSeed();
+    const [a, b] = templates;
+    const copied = copyWarmupInto(b, a.warmup);
+    expect(copied.warmup.map((w) => [w.label, w.detail])).toEqual(a.warmup.map((w) => [w.label, w.detail]));
+    expect(copied.warmup.some((w) => a.warmup.some((x) => x.id === w.id))).toBe(false);
+    expect(copied.exercises).toBe(b.exercises);
+    expect(copied.id).toBe(b.id);
+  });
+});

@@ -1,8 +1,8 @@
 import { db, SCHEMA_VERSION } from './db';
 import { nowIso } from '../domain/ids';
-import { cleanRotation, newExercise, newTemplate, nextTemplateCode } from '../domain/editing';
+import { cleanRotation, copyWarmupInto, newExercise, newTemplate, nextTemplateCode } from '../domain/editing';
 import { buildBackup, BACKUP_TABLES, type Backup, type BackupTable } from '../domain/backup';
-import type { Exercise, ID, WorkoutTemplate } from '../domain/types';
+import type { Exercise, ID, WarmupItem, WorkoutTemplate } from '../domain/types';
 
 /** Database actions for the editors (workouts, exercises, rotation) and backups. */
 
@@ -36,6 +36,14 @@ export async function deleteTemplate(id: ID): Promise<void> {
       const templates = await db.templates.toArray();
       await db.settings.put({ ...settings, rotation: cleanRotation(settings.rotation, templates) });
     }
+  });
+}
+
+/** Copies a warm-up into every other workout (not deleted ones), replacing theirs. */
+export async function copyWarmupToOthers(fromId: ID, warmup: WarmupItem[]): Promise<void> {
+  await db.transaction('rw', db.templates, async () => {
+    const others = (await db.templates.toArray()).filter((t) => t.id !== fromId && !t.deletedAt);
+    for (const t of others) await db.templates.put(copyWarmupInto(t, warmup));
   });
 }
 

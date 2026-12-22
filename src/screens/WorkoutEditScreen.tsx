@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useBlocker, useParams } from "react-router";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "../db/db";
-import { createExercise, deleteTemplate, updateExercise } from "../db/edit";
+import { copyWarmupToOthers, createExercise, deleteTemplate, updateExercise } from "../db/edit";
 import {
   addTemplateExercise,
   addWarmup,
@@ -227,7 +227,10 @@ export function WorkoutEditScreen() {
     setDraftState(d);
   };
   const [open, setOpen] = useState<string | null>(null);
-  const [sheet, setSheet] = useState<"add" | "create" | "delete" | null>(null);
+  const [sheet, setSheet] = useState<
+    "add" | "create" | "delete" | "copyWarmup" | null
+  >(null);
+  const [copiedWarmup, setCopiedWarmup] = useState(false);
   const [saving, setSaving] = useState(false);
   const leaving = useRef(false);
 
@@ -266,6 +269,9 @@ export function WorkoutEditScreen() {
   };
   const exerciseById = new Map(data.exercises.map((e) => [e.id, e]));
   const superset = !!data.settings?.supersetTraining;
+  const otherWorkouts = data.templates
+    .filter((x) => x.id !== t.id && !x.deletedAt)
+    .sort((a, b) => a.code.localeCompare(b.code));
 
   /** Writes the draft (workout + its place in the rotation) to the database. */
   const persist = async () => {
@@ -404,6 +410,18 @@ export function WorkoutEditScreen() {
       >
         + Add warm-up item
       </button>
+      {superset && otherWorkouts.length > 0 && t.warmup.length > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            setCopiedWarmup(false);
+            setSheet("copyWarmup");
+          }}
+          className="mt-2 h-11 w-full rounded-2xl text-sm font-medium text-accent active:bg-surface-2"
+        >
+          Copy this warm-up to all other workouts
+        </button>
+      )}
 
       <SectionTitle>Exercises</SectionTitle>
       {t.exercises.length === 0 && (
@@ -595,6 +613,58 @@ export function WorkoutEditScreen() {
             setSheet(null);
           }}
         />
+      </Sheet>
+
+      <Sheet
+        open={sheet === "copyWarmup"}
+        title={copiedWarmup ? "Warm-up copied" : "Copy warm-up to all workouts?"}
+        onClose={() => setSheet(null)}
+      >
+        {copiedWarmup ? (
+          <>
+            <p className="text-sm text-muted">
+              Workouts {otherWorkouts.map((x) => x.code).join(", ")} now have
+              this warm-up. Each one is a separate copy, so you can still change
+              any workout's warm-up by hand.
+            </p>
+            <button
+              type="button"
+              onClick={() => setSheet(null)}
+              className="mt-5 h-12 w-full rounded-xl bg-accent font-semibold text-accent-fg"
+            >
+              Done
+            </button>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-muted">
+              The warm-up in{" "}
+              {otherWorkouts.map((x) => `${x.code} · ${x.name}`).join(", ")}{" "}
+              is replaced with this one ({t.warmup.length}{" "}
+              {t.warmup.length === 1 ? "item" : "items"}). You can still edit
+              each workout's warm-up by hand afterwards.
+            </p>
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setSheet(null)}
+                className="h-12 rounded-xl bg-surface-2 font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await copyWarmupToOthers(t.id, draftRef.current!.template.warmup);
+                  setCopiedWarmup(true);
+                }}
+                className="h-12 rounded-xl bg-accent font-semibold text-accent-fg"
+              >
+                Copy
+              </button>
+            </div>
+          </>
+        )}
       </Sheet>
 
       <Sheet
