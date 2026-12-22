@@ -24,7 +24,7 @@ interface RestTimerBarProps {
   /** Superset training: the exercise that comes next, shown with the time. */
   next?: string;
   /**
-   * Superset training: the pop-out stays open when you come back to the app,
+   * The pop-out stays open when you come back to the app,
    * and after a refresh it reopens on your next tap.
    */
   keepPopOut?: boolean;
@@ -81,7 +81,7 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss, next, keep
     if (ok && keepPopOut) setPopOutWanted(true);
   };
 
-  // Superset training: keep the pop-out open in the app, and bring it back after a refresh.
+  // Keep the pop-out open in the app, and bring it back after a refresh.
   const [reopenOnTap, setReopenOnTap] = useState(false);
   useEffect(() => {
     if (!keepPopOut) return;

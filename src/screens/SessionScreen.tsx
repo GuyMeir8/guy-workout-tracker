@@ -74,7 +74,7 @@ export function SessionScreen() {
 
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [sheet, setSheet] = useState<SheetState>(null);
-  // A rest saved before a refresh (only ever saved with Superset training on).
+  // A rest saved before a refresh.
   const [rest, setRest] = useState<{ endsAt: number; total: number; next?: string } | null>(() => {
     const saved = loadRest(id);
     return saved ? { endsAt: saved.endsAt, total: saved.total, next: saved.next } : null;
@@ -95,12 +95,10 @@ export function SessionScreen() {
   const closeSheet = useCallback(() => setSheet(null), []);
   const dismissRest = useCallback(() => setRest(null), []);
 
-  // Superset training: keep the running rest in storage so it survives a refresh.
-  const keepRest = !!data?.settings?.supersetTraining;
+  // Keep the running rest in storage so it survives a refresh.
   useEffect(() => {
-    if (!keepRest) return;
     saveRest(rest ? { sessionId: id, ...rest } : null);
-  }, [keepRest, rest, id]);
+  }, [rest, id]);
 
   if (data === undefined) return null;
   if (!session || session.deletedAt) {
@@ -347,7 +345,7 @@ export function SessionScreen() {
           }
           onDismiss={dismissRest}
           next={rest.next}
-          keepPopOut={keepRest}
+          keepPopOut
         />
       )}
 

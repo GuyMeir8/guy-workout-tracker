@@ -410,7 +410,7 @@ export function WorkoutEditScreen() {
       >
         + Add warm-up item
       </button>
-      {superset && otherWorkouts.length > 0 && t.warmup.length > 0 && (
+      {otherWorkouts.length > 0 && t.warmup.length > 0 && (
         <button
           type="button"
           onClick={() => {

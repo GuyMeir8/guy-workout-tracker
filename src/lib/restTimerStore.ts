@@ -1,5 +1,5 @@
 /**
- * Superset training: the running rest timer is kept in the phone's storage,
+ * The running rest timer is kept in the phone's storage,
  * so it comes back after the app is refreshed (or you leave the workout and
  * return). Also remembers whether the pop-out timer was open.
  */

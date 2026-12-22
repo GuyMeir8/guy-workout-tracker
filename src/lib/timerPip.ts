@@ -3,7 +3,7 @@
  * browser's picture-in-picture: the countdown is drawn on a canvas, streamed
  * into a muted video, and that video is popped out. Opening it needs a tap
  * (browsers don't allow it otherwise). It closes by itself when you come
- * back to the app, unless keep-open is on (Superset training).
+ * back to the app, unless keep-open is on (the rest timer turns it on).
  */
 
 export interface PipFrame {
@@ -23,7 +23,7 @@ let video: HTMLVideoElement | null = null;
 let timer = 0;
 let getFrame: (() => PipFrame) | null = null;
 let wentAway = false;
-/** Superset training: stay open when you come back to the app. */
+/** Stay open when you come back to the app. */
 let keepOpen = false;
 /** Set while the app closes the window itself, or the page is going away (refresh). */
 let closingByApp = false;
