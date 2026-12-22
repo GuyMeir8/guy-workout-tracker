@@ -3,7 +3,7 @@
  * browser's picture-in-picture: the countdown is drawn on a canvas, streamed
  * into a muted video, and that video is popped out. Opening it needs a tap
  * (browsers don't allow it otherwise). It closes by itself when you come
- * back to the app.
+ * back to the app, unless keep-open is on (Superset training).
  */
 
 export interface PipFrame {
@@ -23,6 +23,21 @@ let video: HTMLVideoElement | null = null;
 let timer = 0;
 let getFrame: (() => PipFrame) | null = null;
 let wentAway = false;
+/** Superset training: stay open when you come back to the app. */
+let keepOpen = false;
+/** Set while the app closes the window itself, or the page is going away (refresh). */
+let closingByApp = false;
+let unloading = false;
+let onUserClose: (() => void) | null = null;
+
+export function setPipKeepOpen(on: boolean): void {
+  keepOpen = on;
+}
+
+/** Called when you close the floating window yourself (not when the app or a refresh does). */
+export function setPipUserCloseHandler(fn: (() => void) | null): void {
+  onUserClose = fn;
+}
 
 export const pipSupported = () =>
   typeof document !== 'undefined' &&
@@ -77,7 +92,10 @@ function ensureVideo(): HTMLVideoElement {
   // Kept in the page but invisible.
   Object.assign(video.style, { position: 'fixed', width: '1px', height: '1px', opacity: '0', pointerEvents: 'none', bottom: '0', left: '0' });
   document.body.appendChild(video);
-  video.addEventListener('leavepictureinpicture', stop);
+  video.addEventListener('leavepictureinpicture', () => {
+    stop();
+    if (!closingByApp && !unloading) onUserClose?.();
+  });
   return video;
 }
 
@@ -116,10 +134,14 @@ export const pipOpen = () => !!video && document.pictureInPictureElement === vid
 
 export async function closeTimerPip(): Promise<void> {
   if (pipOpen()) {
+    closingByApp = true;
     try {
       await document.exitPictureInPicture();
     } catch {
       // already closed
+    } finally {
+      // The leave event can arrive just after the promise settles.
+      window.setTimeout(() => (closingByApp = false), 500);
     }
   }
   stop();
@@ -129,6 +151,12 @@ export async function closeTimerPip(): Promise<void> {
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) wentAway = true;
-    else if (wentAway && pipOpen()) void closeTimerPip();
+    else if (wentAway && pipOpen() && !keepOpen) void closeTimerPip();
+  });
+  window.addEventListener('pagehide', () => {
+    unloading = true;
+  });
+  window.addEventListener('pageshow', () => {
+    unloading = false;
   });
 }

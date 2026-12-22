@@ -2,7 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { scheduleCue, vibrateCue } from '../lib/feedback';
 import { PictureInPicture2 } from 'lucide-react';
-import { closeTimerPip, openTimerPip, pipOpen, pipSupported, type PipFrame } from '../lib/timerPip';
+import {
+  closeTimerPip,
+  openTimerPip,
+  pipOpen,
+  pipSupported,
+  setPipKeepOpen,
+  setPipUserCloseHandler,
+  type PipFrame,
+} from '../lib/timerPip';
+import { popOutWanted, setPopOutWanted } from '../lib/restTimerStore';
 import { askNotificationPermission, notificationsSupported, setBackgroundTimer } from '../lib/backgroundTimer';
 import { formatClock, useNow } from '../hooks/useNow';
 
@@ -14,6 +23,11 @@ interface RestTimerBarProps {
   onDismiss: () => void;
   /** Superset training: the exercise that comes next, shown with the time. */
   next?: string;
+  /**
+   * Superset training: the pop-out stays open when you come back to the app,
+   * and after a refresh it reopens on your next tap.
+   */
+  keepPopOut?: boolean;
 }
 
 const ASKED_KEY = 'timerAlerts.asked';
@@ -24,7 +38,7 @@ const WARN_SEC = 10;
  * While you're in another app it shows as a phone notification and still
  * beeps at zero.
  */
-export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss, next }: RestTimerBarProps) {
+export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss, next, keepPopOut = false }: RestTimerBarProps) {
   const now = useNow(250);
   const remaining = (endsAt - now) / 1000;
   const done = remaining <= 0;
@@ -61,7 +75,49 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss, next }: Re
       : { label: 'Rest', text: formatClock(left), progress: 1 - left / Math.max(1, totalSec), done: false };
   };
   const [popped, setPopped] = useState(false);
-  const popOut = async () => setPopped(await openTimerPip(() => frameFor.current()));
+  const popOut = async () => {
+    const ok = await openTimerPip(() => frameFor.current());
+    setPopped(ok);
+    if (ok && keepPopOut) setPopOutWanted(true);
+  };
+
+  // Superset training: keep the pop-out open in the app, and bring it back after a refresh.
+  const [reopenOnTap, setReopenOnTap] = useState(false);
+  useEffect(() => {
+    if (!keepPopOut) return;
+    setPipKeepOpen(true);
+    setPipUserCloseHandler(() => {
+      setPopOutWanted(false);
+      setPopped(false);
+    });
+    return () => {
+      setPipKeepOpen(false);
+      setPipUserCloseHandler(null);
+    };
+  }, [keepPopOut]);
+  useEffect(() => {
+    if (!keepPopOut || !pipSupported() || pipOpen() || !popOutWanted() || endsAtRef.current <= Date.now()) return;
+    // Browsers only open it from a tap, so the next tap anywhere reopens it.
+    setReopenOnTap(true);
+    let alive = true;
+    const onTap = () => {
+      // After the tap is handled (a tap on Skip ends the rest first).
+      window.setTimeout(() => {
+        if (!alive || endsAtRef.current <= Date.now()) return;
+        void openTimerPip(() => frameFor.current()).then((ok) => {
+          if (alive) {
+            setPopped(ok);
+            setReopenOnTap(false);
+          }
+        });
+      }, 0);
+    };
+    document.addEventListener('click', onTap, { capture: true, once: true });
+    return () => {
+      alive = false;
+      document.removeEventListener('click', onTap, { capture: true });
+    };
+  }, [keepPopOut]);
   useEffect(
     () => () => {
       if (!pipOpen()) return;
@@ -116,6 +172,7 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss, next }: Re
             <div className="truncate text-xs text-muted">
               {done ? 'Rest done' : 'Rest'}
               {next ? ` · next: ${next}` : ''}
+              {reopenOnTap && !done ? ' · tap to pop out again' : ''}
             </div>
             <div className={`text-2xl font-semibold tabular-nums ${done ? 'text-accent' : ''}`}>
               {done ? 'Go!' : formatClock(remaining)}

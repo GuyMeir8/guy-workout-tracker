@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
@@ -28,6 +28,7 @@ import { ExercisePicker } from '../components/ExercisePicker';
 import { HoldTimer } from '../components/HoldTimer';
 import { NotesField } from '../components/NotesField';
 import { RestTimerBar } from '../components/RestTimerBar';
+import { loadRest, saveRest } from '../lib/restTimerStore';
 import { RunCard } from '../components/RunCard';
 import { NegativesGuide } from '../components/NegativesGuide';
 import { NegTargetEditor } from '../components/NegTargetEditor';
@@ -73,7 +74,11 @@ export function SessionScreen() {
 
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [sheet, setSheet] = useState<SheetState>(null);
-  const [rest, setRest] = useState<{ endsAt: number; total: number; next?: string } | null>(null);
+  // A rest saved before a refresh (only ever saved with Superset training on).
+  const [rest, setRest] = useState<{ endsAt: number; total: number; next?: string } | null>(() => {
+    const saved = loadRest(id);
+    return saved ? { endsAt: saved.endsAt, total: saved.total, next: saved.next } : null;
+  });
   const [warmupOpen, setWarmupOpen] = useState<boolean | null>(null);
   const now = useNow(1000);
 
@@ -89,6 +94,13 @@ export function SessionScreen() {
   const change = useCallback((fn: (s: Session) => Session) => updateSession(id, fn), [id]);
   const closeSheet = useCallback(() => setSheet(null), []);
   const dismissRest = useCallback(() => setRest(null), []);
+
+  // Superset training: keep the running rest in storage so it survives a refresh.
+  const keepRest = !!data?.settings?.supersetTraining;
+  useEffect(() => {
+    if (!keepRest) return;
+    saveRest(rest ? { sessionId: id, ...rest } : null);
+  }, [keepRest, rest, id]);
 
   if (data === undefined) return null;
   if (!session || session.deletedAt) {
@@ -331,10 +343,11 @@ export function SessionScreen() {
           endsAt={rest.endsAt}
           totalSec={rest.total}
           onAdjust={(d) =>
-            setRest((r) => (r ? { endsAt: Math.max(Date.now(), r.endsAt + d * 1000), total: Math.max(15, r.total + d) } : r))
+            setRest((r) => (r ? { ...r, endsAt: Math.max(Date.now(), r.endsAt + d * 1000), total: Math.max(15, r.total + d) } : r))
           }
           onDismiss={dismissRest}
           next={rest.next}
+          keepPopOut={keepRest}
         />
       )}
 
