@@ -1,9 +1,9 @@
 {
-  "name": "workout-tracker",
+  "name": "guy-workout-tracker",
   "version": "0.1.0",
   "scripts": {
-    "dev": "vite",
-    "dev:phone": "vite --host",
+    "dev": "vite --port 5174",
+    "dev:phone": "vite --host --port 5174",
     "build": "tsc --noEmit -p . && vite build",
     "preview": "vite preview",
     "test": "vitest run",

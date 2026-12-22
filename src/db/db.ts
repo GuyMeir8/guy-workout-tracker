@@ -11,7 +11,9 @@ import type {
 import { installSyncTracking } from './syncTracking';
 
 /**
- * Local IndexedDB database.
+ * Local IndexedDB database. Its name (and the "guy." localStorage keys) must
+ * differ from the original workout-tracker app: both are served from the same
+ * origin, so equal names would mix the two apps' data.
  *
  * Sets are stored inside their session record rather than in a table of
  * their own: a session is always read and saved as a whole, autosave stays
@@ -26,7 +28,7 @@ export class WorkoutDB extends Dexie {
   steps!: EntityTable<StepsEntry, 'id'>;
   settings!: EntityTable<Settings, 'id'>;
 
-  constructor(name = 'workout-tracker') {
+  constructor(name = 'guy-workout-tracker') {
     super(name);
     this.version(1).stores({
       exercises: 'id, name',

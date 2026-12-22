@@ -1,13 +1,18 @@
-# Workout Tracker
+# Guy's Workout Tracker
 
 A personal, offline-first workout tracker (PWA). React + TypeScript + Vite,
 Tailwind, Dexie (IndexedDB). All data stays on the device.
+
+Split off from [workout-tracker](https://github.com/GuyMeir8/workout-tracker)
+in December 2026. The two apps are developed separately but share a web origin
+and a Firebase project, so storage names here differ on purpose. Backup files
+work in both.
 
 ## Run
 
 ```sh
 npm install
-npm run dev          # http://localhost:5173
+npm run dev          # http://localhost:5174
 npm run dev:phone    # also reachable from your phone on the same Wi-Fi
 npm test             # unit tests
 npm run build        # type check + production build into dist/

@@ -30,7 +30,7 @@ interface RestTimerBarProps {
   keepPopOut?: boolean;
 }
 
-const ASKED_KEY = 'timerAlerts.asked';
+const ASKED_KEY = 'guy.timerAlerts.asked';
 const WARN_SEC = 10;
 
 /**

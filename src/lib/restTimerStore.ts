@@ -11,8 +11,8 @@ export interface StoredRest {
   next?: string;
 }
 
-const REST_KEY = 'restTimer.v1';
-const PIP_KEY = 'restTimer.pip';
+const REST_KEY = 'guy.restTimer.v1';
+const PIP_KEY = 'guy.restTimer.pip';
 
 function read(): StoredRest | null {
   try {

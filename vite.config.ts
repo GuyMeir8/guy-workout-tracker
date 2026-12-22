@@ -18,8 +18,8 @@ export default defineConfig({
       injectRegister: 'auto',
       includeAssets: ['favicon.ico', 'apple-touch-icon-180x180.png', 'icon.svg'],
       manifest: {
-        name: 'Workout Tracker',
-        short_name: 'Workouts',
+        name: "Guy's Workout Tracker",
+        short_name: "Guy's Workouts",
         description: 'Log workouts, set targets and track progress.',
         start_url: './',
         scope: './',

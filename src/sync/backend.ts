@@ -18,7 +18,7 @@ export interface FirebaseWebConfig {
   messagingSenderId?: string;
 }
 
-const KEY = 'sync.ownFirebaseConfig';
+const KEY = 'guy.sync.ownFirebaseConfig';
 
 export function getOwnConfig(): FirebaseWebConfig | null {
   try {

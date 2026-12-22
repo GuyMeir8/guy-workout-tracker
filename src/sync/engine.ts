@@ -50,7 +50,7 @@ import { setSyncState } from './status';
  *   works the same offline.
  */
 
-const UID_KEY = 'sync.uid';
+const UID_KEY = 'guy.sync.uid';
 const PUSH_DELAY_MS = 1500;
 const BATCH_LIMIT = 400;
 
@@ -90,7 +90,7 @@ export function startSync() {
   const { config, own } = activeConfig();
   usingOwn = own;
   setSyncState({ backend: { own, projectId: config.projectId } });
-  const app = initializeApp(config);
+  const app = initializeApp(config, 'guy-workout-tracker');
   auth = getAuth(app);
   fs = initializeFirestore(app, { ignoreUndefinedProperties: true });
 
