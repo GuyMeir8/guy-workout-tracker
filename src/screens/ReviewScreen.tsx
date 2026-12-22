@@ -7,14 +7,19 @@ import { buildReview, sameTarget, type ReviewItem, type ReviewOutcome } from '..
 import { formatResult, loggedSetCount } from '../domain/session';
 import { formatTarget } from '../domain/format';
 import type { Exercise, ID } from '../domain/types';
+import { formatStep } from '../domain/rounds';
+import { increaseHint, sessionsWithoutChange } from '../domain/progression';
+import { IncreaseHint } from '../components/IncreaseHint';
+import { StepEditor } from '../components/StepEditor';
 import { TargetEditor } from '../components/TargetEditor';
 import { NegTargetEditor } from '../components/NegTargetEditor';
 import { formatNegTarget, negativesOf } from '../domain/negatives';
 import { CheckIcon } from '../components/icons';
 
 const OUTCOME: Record<ReviewOutcome, { label: string; className: string }> = {
-  progressed: { label: 'Target hit', className: 'bg-accent-soft text-accent' },
+  hit: { label: 'Target hit', className: 'bg-accent-soft text-accent' },
   missed: { label: 'Not every set hit', className: 'bg-amber-400/15 text-amber-400' },
+  skipped: { label: 'Skipped', className: 'bg-surface-2 text-muted' },
   not_done: { label: 'Not done', className: 'bg-surface-2 text-muted' },
 };
 
@@ -45,13 +50,16 @@ function ReviewCard({
   const logged = item.sets.filter((s) => s.value != null || s.left != null || s.right != null);
   const editable = !!r.templateExerciseId && !readOnly;
   const edited =
-    !sameTarget(value, r.suggested) ||
-    (!!negValue && !!r.suggestedNegatives && !sameTarget(negValue, r.suggestedNegatives));
+    !sameTarget(value, r.next) ||
+    (!!negValue && !!r.nextNegatives && !sameTarget(negValue, r.nextNegatives));
 
   return (
     <section className="rounded-3xl bg-surface p-4">
       <div className="flex items-start justify-between gap-3">
-        <h3 className="font-semibold">{exercise.name}</h3>
+        <h3 className="font-semibold">
+          {item.round && <span className="text-accent">Set {item.round} · </span>}
+          {exercise.name}
+        </h3>
         <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${OUTCOME[outcome].className}`}>
           {OUTCOME[outcome].label}
         </span>
@@ -65,7 +73,9 @@ function ReviewCard({
         </dd>
         <dt className="text-muted">Target</dt>
         <dd className="tabular-nums">
-          {neg && item.negatives
+          {item.round
+            ? formatStep(exercise, item)
+            : neg && item.negatives
             ? formatNegTarget(item.target, item.negatives)
             : formatTarget(item.target, exercise.kind, exercise.unilateral)}
         </dd>
@@ -81,9 +91,9 @@ function ReviewCard({
               <button
                 type="button"
                 onClick={() =>
-                  negValue && r.suggestedNegatives && onChangeNeg
-                    ? onChangeNeg(r.suggested, r.suggestedNegatives)
-                    : onChange(r.suggested)
+                  negValue && r.nextNegatives && onChangeNeg
+                    ? onChangeNeg(r.next, r.nextNegatives)
+                    : onChange(r.next)
                 }
                 className="h-8 text-sm font-medium text-accent"
               >
@@ -91,15 +101,22 @@ function ReviewCard({
               </button>
             ) : (
               <span className="text-xs text-muted">
-                {outcome !== 'progressed'
-                  ? 'Same target'
-                  : negValue
-                    ? 'One step up suggested'
-                    : `+${exercise.step}${hold ? ' s' : ''} suggested`}
+                Same as today
               </span>
             )}
           </div>
-          {neg && negValue && onChangeNeg ? (
+          {item.round ? (
+            <StepEditor
+              exercise={exercise}
+              target={value}
+              negatives={negValue}
+              step={exercise.step}
+              label={`Set ${item.round} ${exercise.name} next`}
+              onChange={(v) =>
+                v.negatives && onChangeNeg ? onChangeNeg(v.target, v.negatives) : onChange(v.target)
+              }
+            />
+          ) : neg && negValue && onChangeNeg ? (
             <NegTargetEditor
               label={`${exercise.name} next target`}
               target={value}
@@ -129,7 +146,7 @@ function ReviewCard({
   );
 }
 
-/** Shown after "Finish workout": results and the suggested next targets. */
+/** Shown after "Finish workout": results, and the targets for next time. */
 export function ReviewScreen() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -139,9 +156,13 @@ export function ReviewScreen() {
 
   const data = useLiveQuery(async () => {
     const session = await db.sessions.get(id);
-    if (!session) return { session: undefined, template: undefined, exercises: [] as Exercise[] };
-    const [template, exercises] = await Promise.all([db.templates.get(session.templateId), db.exercises.toArray()]);
-    return { session, template, exercises };
+    if (!session) return { session: undefined, template: undefined, exercises: [] as Exercise[], sessions: [] };
+    const [template, exercises, sessions] = await Promise.all([
+      db.templates.get(session.templateId),
+      db.exercises.toArray(),
+      db.sessions.where('templateId').equals(session.templateId).toArray(),
+    ]);
+    return { session, template, exercises, sessions };
   }, [id]);
 
   const review = useMemo(() => {
@@ -154,10 +175,17 @@ export function ReviewScreen() {
   if (!session || session.deletedAt) return <Navigate to="/" replace />;
 
   const reviewed = !!session.reviewedAt;
-  const valueOf = (r: ReviewItem) => edits[r.item.id] ?? r.suggested;
-  const negOf = (r: ReviewItem) => (r.suggestedNegatives ? (negEdits[r.item.id] ?? r.suggestedNegatives) : undefined);
+  const valueOf = (r: ReviewItem) => edits[r.item.id] ?? r.next;
+  const negOf = (r: ReviewItem) => (r.nextNegatives ? (negEdits[r.item.id] ?? r.nextNegatives) : undefined);
   const planItems = review.filter((r) => r.templateExerciseId);
-  const progressedCount = review.filter((r) => r.outcome === 'progressed').length;
+  const hits = review.filter((r) => r.outcome === 'hit');
+  const progressedCount = hits.length;
+  const what = hits.some((r) => r.item.round) ? 'target' : 'exercise';
+  const edited = planItems.some(
+    (r) => !sameTarget(valueOf(r), r.next) || !sameTarget(negOf(r) ?? [], r.nextNegatives ?? []),
+  );
+  const hint =
+    template && !reviewed && !edited ? increaseHint(sessionsWithoutChange(template, data.sessions), 'next') : null;
   const minutes = minutesBetween(session.startedAt, session.finishedAt);
 
   const finish = async (keepTargets: boolean) => {
@@ -189,9 +217,14 @@ export function ReviewScreen() {
       {!reviewed && planItems.length > 0 && (
         <p className="mt-5 rounded-2xl bg-surface px-4 py-3 text-sm">
           {progressedCount > 0
-            ? `You hit the target on ${progressedCount} exercise${progressedCount > 1 ? 's' : ''}. Check the next targets below and adjust anything you like.`
-            : 'No targets moved up this time. You can still adjust the next targets below.'}
+            ? `You hit ${what === 'target' ? '' : 'the target on '}${progressedCount} ${what}${progressedCount > 1 ? 's' : ''}. Targets stay the same unless you change them below.`
+            : 'Targets stay the same unless you change them below.'}
         </p>
+      )}
+      {hint && (
+        <div className="mt-3">
+          <IncreaseHint text={hint} />
+        </div>
       )}
       {reviewed && (
         <p className="mt-5 rounded-2xl bg-surface px-4 py-3 text-sm text-muted">Next targets were already saved for this workout.</p>

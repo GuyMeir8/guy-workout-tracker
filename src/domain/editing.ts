@@ -5,6 +5,7 @@
  */
 
 import { newId, nowIso } from './ids';
+import { tidyRounds } from './rounds';
 import { isSetLogged } from './session';
 import type { Exercise, ID, Session, WarmupItem, WorkoutTemplate } from './types';
 
@@ -63,7 +64,7 @@ export function addTemplateExercise(t: WorkoutTemplate, exerciseId: ID, target: 
 }
 
 export function removeTemplateExercise(t: WorkoutTemplate, rowId: ID): WorkoutTemplate {
-  return { ...t, exercises: t.exercises.filter((e) => e.id !== rowId) };
+  return { ...t, exercises: tidyRounds(t.exercises.filter((e) => e.id !== rowId)) };
 }
 
 export function moveTemplateExercise(t: WorkoutTemplate, rowId: ID, delta: number): WorkoutTemplate {

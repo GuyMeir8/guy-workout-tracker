@@ -1,41 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatNegTarget,
+  hitAllNegTargets,
   negativesDoneAt,
   negativesOf,
   negPhaseAt,
   negSetHit,
-  suggestNegTarget,
 } from './negatives';
 
 const sets = (...pairs: [number, number][]) => pairs.map(([value, negatives], i) => ({ id: String(i), value, negatives }));
 
-describe('suggestNegTarget', () => {
-  it('adds one negative to one set when every set is hit', () => {
-    expect(suggestNegTarget([3, 3, 3], [2, 2, 2], sets([3, 2], [3, 2], [3, 2]), 4)).toEqual({
-      target: [3, 3, 3],
-      negatives: [2, 2, 3],
-      progressed: true,
-    });
-  });
-
-  it('turns max negatives into a real rep with 0 negatives', () => {
-    expect(suggestNegTarget([3, 3, 3], [4, 4, 4], sets([3, 4], [3, 4], [3, 4]), 4)).toEqual({
-      target: [3, 3, 4],
-      negatives: [4, 4, 0],
-      progressed: true,
-    });
-  });
-
-  it('fills the lower sets first', () => {
-    const r = suggestNegTarget([3, 3, 4], [4, 4, 0], sets([3, 4], [3, 4], [4, 0]), 4);
-    expect(r.target).toEqual([3, 4, 4]);
-    expect(r.negatives).toEqual([4, 0, 0]);
-  });
-
-  it('keeps the target when a set is missed', () => {
-    const r = suggestNegTarget([3, 3], [2, 2], sets([3, 2], [3, 1]), 4);
-    expect(r).toEqual({ target: [3, 3], negatives: [2, 2], progressed: false });
+describe('negatives targets', () => {
+  it('needs the reps and negatives of every set', () => {
+    expect(hitAllNegTargets([3, 3], [2, 2], sets([3, 2], [3, 2]), 4)).toBe(true);
+    expect(hitAllNegTargets([3, 3], [2, 2], sets([3, 2], [3, 1]), 4)).toBe(false);
+    expect(hitAllNegTargets([3, 3], [2, 2], sets([3, 2]), 4)).toBe(false);
+    expect(hitAllNegTargets([3], undefined, sets([3, 0]), 4)).toBe(true);
+    expect(hitAllNegTargets([], [], [], 4)).toBe(false);
   });
 
   it('counts an extra real rep as a hit', () => {
@@ -43,10 +24,6 @@ describe('suggestNegTarget', () => {
     expect(negSetHit({ id: 'a', value: 3, negatives: 9 }, 4, 0, 4)).toBe(false);
   });
 
-  it('starts negatives at 0 when none were planned', () => {
-    const r = suggestNegTarget([3], undefined, sets([3, 0]), 4);
-    expect(r.negatives).toEqual([1]);
-  });
 });
 
 describe('negatives helpers', () => {

@@ -5,6 +5,7 @@
 
 import { newId, nowIso } from './ids';
 import { fitNegatives, formatNegResult, negativesOf } from './negatives';
+import { canHaveNegatives, isNegativesOnly, tidyRounds } from './rounds';
 import type {
   DateKey,
   Exercise,
@@ -56,7 +57,7 @@ export function createSession(args: {
     startedAt: now,
     finishedAt: null,
     warmupDone: [],
-    exercises: args.template.exercises
+    exercises: tidyRounds(args.template.exercises
       .filter((te) => args.exerciseById.has(te.exerciseId))
       .map((te) => {
         const row: SessionExercise = {
@@ -67,10 +68,14 @@ export function createSession(args: {
           sets: te.target.map(emptySet),
         };
         // Superset training extras, only when the plan has them.
-        if (negativesOf(args.exerciseById.get(te.exerciseId))) row.negatives = fitNegatives(te.negatives, te.target.length);
+        if (te.round) {
+          row.round = te.round;
+          if (te.negatives) row.negatives = [...te.negatives];
+        } else if (negativesOf(args.exerciseById.get(te.exerciseId)))
+          row.negatives = fitNegatives(te.negatives, te.target.length);
         if (te.supersetWithPrev) row.supersetWithPrev = true;
         return row;
-      }),
+      })),
     notes: '',
     rpe: null,
   };
@@ -126,6 +131,18 @@ export function addExercise(
   return { ...s, exercises: [...s.exercises, added] };
 }
 
+/**
+ * Swaps an exercise inside a set for this session only: one value, kept from
+ * the old exercise when both are counted the same way.
+ */
+export function swapInRound(s: Session, exId: ID, from: Exercise, to: Exercise, fallback: number): Session {
+  const row = s.exercises.find((e) => e.id === exId);
+  if (!row) return s;
+  const same = from.kind === to.kind && from.unilateral === to.unilateral;
+  const negatives = same && canHaveNegatives(to) ? row.negatives : undefined;
+  return swapExercise(s, exId, to, same ? row.target : [fallback], negatives);
+}
+
 /** Replaces an exercise for this session only. Logged sets are cleared. */
 export function swapExercise(
   s: Session,
@@ -150,7 +167,7 @@ export function swapExercise(
 }
 
 export function removeExercise(s: Session, exId: ID): Session {
-  return { ...s, exercises: s.exercises.filter((e) => e.id !== exId) };
+  return { ...s, exercises: tidyRounds(s.exercises.filter((e) => e.id !== exId)) };
 }
 
 export function toggleWarmup(s: Session, itemId: ID): Session {
@@ -172,7 +189,7 @@ export function finishSession(s: Session, now: Timestamp = nowIso()): Session {
 export function defaultTargetFor(exercise: Exercise, templates: readonly WorkoutTemplate[]): number[] {
   for (const t of templates) {
     if (t.deletedAt) continue;
-    const te = t.exercises.find((x) => x.exerciseId === exercise.id);
+    const te = t.exercises.find((x) => x.exerciseId === exercise.id && !x.round);
     if (te) return [...te.target];
   }
   return [...PLACEHOLDER_TARGET[exercise.kind]];
@@ -183,7 +200,7 @@ export function defaultNegativesFor(exercise: Exercise, templates: readonly Work
   if (!negativesOf(exercise)) return undefined;
   for (const t of templates) {
     if (t.deletedAt) continue;
-    const te = t.exercises.find((x) => x.exerciseId === exercise.id);
+    const te = t.exercises.find((x) => x.exerciseId === exercise.id && !x.round);
     if (te) return fitNegatives(te.negatives, te.target.length);
   }
   return fitNegatives(undefined, PLACEHOLDER_TARGET[exercise.kind].length);
@@ -212,6 +229,32 @@ export function lastResultFor(
   return null;
 }
 
+/**
+ * Last result for a row inside a set: the same row of the plan last time, or
+ * else (a new row) the exercise's last results.
+ */
+export function lastResultForRow(
+  row: SessionExercise,
+  sessions: readonly Session[],
+  excludeSessionId?: ID,
+): LastResult | null {
+  let best: { startedAt: Timestamp; result: LastResult } | null = null;
+  for (const s of sessions) {
+    if (!row.templateExerciseId || s.deletedAt || s.id === excludeSessionId) continue;
+    if (best && s.startedAt <= best.startedAt) continue;
+    const same = s.exercises.find(
+      (e) =>
+        e.templateExerciseId === row.templateExerciseId &&
+        e.exerciseId === row.exerciseId &&
+        isNegativesOnly(e) === isNegativesOnly(row),
+    );
+    const sets = same?.sets.filter(isSetLogged) ?? [];
+    if (sets.length > 0) best = { startedAt: s.startedAt, result: { date: s.date, sets } };
+  }
+  if (best) return best.result;
+  return isNegativesOnly(row) ? null : lastResultFor(row.exerciseId, sessions, excludeSessionId);
+}
+
 /** "5 · 5 · 6" or, per side, "5/5 · 5/4" (left/right). */
 export function formatResult(sets: readonly SetEntry[], unilateral: boolean): string {
   if (!unilateral && sets.some((s) => s.negatives)) return formatNegResult(sets);
@@ -219,6 +262,9 @@ export function formatResult(sets: readonly SetEntry[], unilateral: boolean): st
   return sets.map((s) => (unilateral ? `${n(s.left)}/${n(s.right)}` : n(s.value))).join(' · ');
 }
 
+/** Sets done. A set defined on its own counts once, however many exercises it has. */
 export function loggedSetCount(s: Session): number {
-  return s.exercises.reduce((sum, e) => sum + e.sets.filter(isSetLogged).length, 0);
+  const done = s.exercises.filter((e) => e.round && e.sets.some(isSetLogged));
+  const rounds = new Set(done.map((e) => e.round)).size;
+  return s.exercises.reduce((sum, e) => sum + (e.round ? 0 : e.sets.filter(isSetLogged).length), rounds);
 }

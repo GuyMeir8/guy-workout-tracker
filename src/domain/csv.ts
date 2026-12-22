@@ -1,6 +1,8 @@
 import { activityType, allActivityTypes, formatPace, paceSecPerKm } from './activities';
 import { countedSessions } from './progress';
-import { isSetLogged, targetForSet } from './session';
+import { isNegativesOnly } from './rounds';
+import { isSetLogged } from './session';
+import { planIndex } from './superset';
 import type { Activity, Exercise, Session, StepsEntry, WeightEntry, WorkoutTemplate } from './types';
 
 /**
@@ -48,21 +50,24 @@ export function workoutsCsv(
     const workout = tpl ? `${tpl.code} · ${tpl.name}` : '';
     for (const se of s.exercises) {
       const ex = exById.get(se.exerciseId);
-      const unit = ex?.kind === 'hold' ? 'seconds' : 'reps';
+      const negativesOnly = isNegativesOnly(se);
+      const unit = negativesOnly ? 'negatives' : ex?.kind === 'hold' ? 'seconds' : 'reps';
       let n = 0;
       se.sets.forEach((set, i) => {
         if (!isSetLogged(set)) return;
         n++;
-        const target = se.target.length ? targetForSet(se.target, i) : null;
-        const result = ex?.unilateral ? Math.min(set.left ?? 0, set.right ?? 0) : (set.value ?? 0);
+        const planned = negativesOnly ? se.negatives! : se.target;
+        const target = planned.length ? planned[planIndex(se, i)] : null;
+        const done = negativesOnly ? (set.negatives ?? 0) : set.value;
+        const result = negativesOnly ? (set.negatives ?? 0) : ex?.unilateral ? Math.min(set.left ?? 0, set.right ?? 0) : (set.value ?? 0);
         rows.push([
           s.date,
           workout,
           ex?.name ?? '(deleted exercise)',
           unit,
-          n,
+          se.round ?? n,
           target,
-          ex?.unilateral ? null : set.value,
+          ex?.unilateral ? null : done,
           ex?.unilateral ? set.left : null,
           ex?.unilateral ? set.right : null,
           target === null ? null : result >= target ? 'yes' : 'no',

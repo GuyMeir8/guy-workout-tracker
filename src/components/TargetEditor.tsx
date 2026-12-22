@@ -1,3 +1,4 @@
+import { useSettings } from '../hooks/useAppData';
 import { MinusIcon, PlusIcon } from './icons';
 
 interface TargetEditorProps {
@@ -14,7 +15,9 @@ const MAX_SETS = 8;
 
 /** Edits a target set by set: a small +/− column per set, plus add/remove set. */
 export function TargetEditor({ value, onChange, step, unit, label }: TargetEditorProps) {
-  const setAt = (i: number, v: number) => onChange(value.map((x, j) => (j === i ? Math.max(step, v) : x)));
+  // 0 = the exercise sits that set out (superset training).
+  const min = useSettings()?.supersetTraining ? 0 : step;
+  const setAt = (i: number, v: number) => onChange(value.map((x, j) => (j === i ? Math.max(min, v) : x)));
 
   return (
     <div>
@@ -36,7 +39,7 @@ export function TargetEditor({ value, onChange, step, unit, label }: TargetEdito
             <button
               type="button"
               aria-label={`Set ${i + 1}: less`}
-              disabled={v <= step}
+              disabled={v <= min}
               onClick={() => setAt(i, v - step)}
               className="grid h-9 w-full place-items-center text-muted active:text-fg disabled:opacity-30"
             >

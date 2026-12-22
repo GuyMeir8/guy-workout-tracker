@@ -12,7 +12,11 @@ import { StepsSheet } from './StepsScreen';
 import { formatSteps, stepsId } from '../domain/steps';
 import { useTodayData } from '../hooks/useAppData';
 import { isTrainingDay, todayKey } from '../domain/dates';
+import { formatStep, otherRows, roundsOf } from '../domain/rounds';
+import { increaseHint, sessionsWithoutChange } from '../domain/progression';
+import { IncreaseHint } from '../components/IncreaseHint';
 import { formatTarget } from '../domain/format';
+import { formatNegTarget, negativesOf } from '../domain/negatives';
 import { loggedSetCount } from '../domain/session';
 import type { Activity, WorkoutTemplate } from '../domain/types';
 import { startSession } from '../db/sessions';
@@ -112,7 +116,7 @@ export function TodayScreen() {
   if (data === undefined || extras === undefined) return null; // loading (a few ms)
   if (data === null) return <p className="p-6 text-muted">Setting things up…</p>;
 
-  const { settings, templates, exerciseById, nextTemplateId, inProgress, doneToday } = data;
+  const { settings, templates, exerciseById, nextTemplateId, inProgress, doneToday, sessions } = data;
   const templateById = new Map(templates.map((t) => [t.id, t]));
   const restDay = !isTrainingDay(today, settings.trainingDays);
   const suggested = templateById.get(nextTemplateId ?? '') ?? templates[0];
@@ -300,6 +304,9 @@ export function TodayScreen() {
             <h3 className="text-2xl font-semibold tracking-tight">
               {workoutTitle(template)} <span className="text-muted">– {template.name}</span>
             </h3>
+            <div className="mt-3">
+              <IncreaseHint text={increaseHint(sessionsWithoutChange(template, sessions))} />
+            </div>
             <div className="mt-4 max-h-[45vh] space-y-2 overflow-y-auto">
               {[
                 { title: 'Stretches', items: stretchesOf(template) },
@@ -318,20 +325,42 @@ export function TodayScreen() {
                     </div>
                   ),
               )}
+              {roundsOf(template.exercises).map((r) => (
+                <div key={r.round} className="rounded-2xl bg-surface-2 px-4 py-3">
+                  <span className="font-medium">Set {r.round}</span>
+                  <ul className="mt-1 space-y-0.5 text-sm text-muted">
+                    {r.rows.map((te) => {
+                      const ex = exerciseById.get(te.exerciseId);
+                      return (
+                        ex && (
+                          <li key={te.id} className="flex justify-between gap-4">
+                            <span>{ex.name}</span>
+                            <span className="shrink-0 tabular-nums">{formatStep(ex, te)}</span>
+                          </li>
+                        )
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+              {otherRows(template.exercises).length > 0 && (
               <ol className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
-                {template.exercises.map((te) => {
+                {otherRows(template.exercises).map((te) => {
                   const ex = exerciseById.get(te.exerciseId);
                   if (!ex) return null;
                   return (
                     <li key={te.id} className="flex items-baseline justify-between gap-4 px-4 py-3">
                       <span className="font-medium">{ex.name}</span>
                       <span className="shrink-0 text-sm text-muted tabular-nums">
-                        {formatTarget(te.target, ex.kind, ex.unilateral)}
+                        {negativesOf(ex)
+                          ? formatNegTarget(te.target, te.negatives)
+                          : formatTarget(te.target, ex.kind, ex.unilateral)}
                       </span>
                     </li>
                   );
                 })}
               </ol>
+              )}
             </div>
             <button type="button" onClick={start} disabled={starting} className={`mt-5 ${primaryButton}`}>
               Start workout

@@ -2,13 +2,10 @@
  * Negatives (superset training): a set is real reps plus negatives, e.g.
  * 3 pull-ups + 2 negatives, written "3+2".
  *
- * Progression climbs one small step at a time: +1 negative on one set when
- * every set hits its target; once a set has the most negatives allowed, its
- * next step is +1 real rep with negatives back to 0.
- * With max 4: 3+2 → 3+3 → 3+4 → 4+0 → 4+1 …
+ * Targets never go up on their own. When checking whether a set reached its
+ * target, an extra real rep is worth more than any number of negatives.
  */
 
-import { incrementTarget } from './progression';
 import type { Exercise, NegativesConfig, SetEntry } from './types';
 
 /** The exercise's negatives settings, or null if it has none (or can't have them). */
@@ -28,13 +25,9 @@ export function fitNegatives(negs: readonly number[] | undefined, length: number
   return Array.from({ length }, (_, i) => negs?.[i] ?? 0);
 }
 
-/** One number per (reps, negatives) pair, so pairs can be compared and stepped. */
+/** One number per (reps, negatives) pair, so pairs can be compared. */
 export function negLevel(reps: number, negs: number, max: number): number {
   return reps * (max + 1) + Math.min(Math.max(0, negs), max);
-}
-
-export function fromNegLevel(level: number, max: number): { reps: number; negs: number } {
-  return { reps: Math.floor(level / (max + 1)), negs: level % (max + 1) };
 }
 
 /** True if the set reached its target: more real reps, or the same reps and enough negatives. */
@@ -43,32 +36,21 @@ export function negSetHit(set: SetEntry | undefined, reps: number, negs: number,
   return negLevel(set.value, set.negatives ?? 0, max) >= negLevel(reps, negs, max);
 }
 
-export interface NegSuggestion {
-  target: number[];
-  negatives: number[];
-  progressed: boolean;
-}
-
-/** Next target: one step up if every planned set was hit, otherwise the same. */
-export function suggestNegTarget(
+/** True if every planned set reached its reps and negatives. Sets planned as 0 with no negatives are ignored. */
+export function hitAllNegTargets(
   target: readonly number[],
   negatives: readonly number[] | undefined,
   sets: readonly SetEntry[],
   max: number,
-): NegSuggestion {
-  const negs = fitNegatives(negatives, target.length);
-  const hit = target.length > 0 && target.every((r, i) => negSetHit(sets[i], r, negs[i], max));
-  if (!hit) return { target: [...target], negatives: negs, progressed: false };
-  const next = incrementTarget(
-    target.map((r, i) => negLevel(r, negs[i], max)),
-    1,
-  ).map((l) => fromNegLevel(l, max));
-  return { target: next.map((x) => x.reps), negatives: next.map((x) => x.negs), progressed: true };
+): boolean {
+  const planned = target.map((r, i) => r > 0 || (negatives?.[i] ?? 0) > 0);
+  return planned.some(Boolean) && target.every((r, i) => !planned[i] || negSetHit(sets[i], r, negatives?.[i] ?? 0, max));
 }
 
-/** "3+2", or just "3" when there are no negatives. */
+/** "3+2", just "3" when there are no negatives, or "2 neg" when there are only negatives. */
 export function formatNegPair(reps: number | null | undefined, negs: number | null | undefined): string {
   const r = typeof reps === 'number' ? String(reps) : '–';
+  if (negs && reps === 0) return `${negs} neg`;
   return negs ? `${r}+${negs}` : r;
 }
 

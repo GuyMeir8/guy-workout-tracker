@@ -47,6 +47,6 @@ export function useTodayData() {
     const order = new Map(settings.rotation.map((id, i) => [id, i]));
     activeTemplates.sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999));
 
-    return { settings, templates: activeTemplates, exerciseById, nextTemplateId, inProgress, doneToday };
+    return { settings, templates: activeTemplates, exerciseById, nextTemplateId, inProgress, doneToday, sessions: live };
   });
 }

@@ -54,16 +54,16 @@ describe('superset training sessions', () => {
     expect(inSuperset(s, s.exercises[2].id)).toBe(false);
   });
 
-  it('logs negatives and suggests the next step in the review', () => {
+  it('logs negatives and keeps the target in the review', () => {
     const [a, b] = s.exercises[0].sets;
     let done = logSet(s, s.exercises[0].id, a.id, { value: 3, negatives: 2 });
     done = logSet(done, s.exercises[0].id, b.id, { value: 3, negatives: 2 });
     expect(formatResult(done.exercises[0].sets, false)).toBe('3+2 · 3+2');
     const [r] = buildReview(done, template, byId);
-    expect(r.outcome).toBe('progressed');
-    expect(r.suggested).toEqual([3, 3]);
-    expect(r.suggestedNegatives).toEqual([2, 3]);
-    const next = applyTargets(template, new Map([['r1', r.suggested]]), new Map([['r1', r.suggestedNegatives!]]));
+    expect(r.outcome).toBe('hit');
+    expect(r.next).toEqual([3, 3]);
+    expect(r.nextNegatives).toEqual([2, 2]);
+    const next = applyTargets(template, new Map([['r1', [3, 3]]]), new Map([['r1', [2, 3]]]));
     expect(next.exercises[0]).toMatchObject({ target: [3, 3], negatives: [2, 3] });
     expect(next.exercises[1]).toBe(template.exercises[1]);
   });

@@ -1,4 +1,5 @@
 import { fitNegatives } from '../domain/negatives';
+import { useSettings } from '../hooks/useAppData';
 import { MinusIcon, PlusIcon } from './icons';
 
 interface NegTargetEditorProps {
@@ -57,10 +58,12 @@ function Mini({
 
 /** Target editor for exercises with negatives: reps and negatives per set ("3+2"). */
 export function NegTargetEditor({ target, negatives, max, onChange, label }: NegTargetEditorProps) {
+  // 0 reps = only negatives, or sitting that set out (superset training).
+  const min = useSettings()?.supersetTraining ? 0 : 1;
   const negs = fitNegatives(negatives, target.length);
   const set = (i: number, reps: number, neg: number) =>
     onChange(
-      target.map((x, j) => (j === i ? Math.max(1, reps) : x)),
+      target.map((x, j) => (j === i ? Math.max(min, reps) : x)),
       negs.map((x, j) => (j === i ? Math.min(max, Math.max(0, neg)) : x)),
     );
 
@@ -69,7 +72,7 @@ export function NegTargetEditor({ target, negatives, max, onChange, label }: Neg
       <div className="flex flex-wrap gap-1.5" role="group" aria-label={label}>
         {target.map((r, i) => (
           <div key={i} className="flex w-14 flex-col items-center rounded-2xl bg-surface-2 py-1">
-            <Mini value={r} min={1} unit="reps" label={`Set ${i + 1} reps`} onChange={(v) => set(i, v, negs[i])} />
+            <Mini value={r} min={min} unit="reps" label={`Set ${i + 1} reps`} onChange={(v) => set(i, v, negs[i])} />
             <span className="my-0.5 h-px w-8 bg-line" />
             <Mini
               value={negs[i]}

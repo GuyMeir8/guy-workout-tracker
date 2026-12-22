@@ -25,12 +25,12 @@ function logAll(s: Session, name: string, values: number[], perSide = false): Se
 }
 
 describe('buildReview', () => {
-  it('suggests one step up when every set hits the target', () => {
+  it('never raises a target, even when every set hits it', () => {
     let s = startB(); // chin-ups target 5,5,5
     s = logAll(s, 'Chin-ups', [5, 6, 5]);
     const r = buildReview(s, templateB, exerciseById).find((x) => x.exercise.name === 'Chin-ups')!;
-    expect(r.outcome).toBe('progressed');
-    expect(r.suggested).toEqual([5, 5, 6]);
+    expect(r.outcome).toBe('hit');
+    expect(r.next).toEqual([5, 5, 5]);
     expect(r.templateExerciseId).toBe(templateB.exercises[0].id);
   });
 
@@ -40,17 +40,18 @@ describe('buildReview', () => {
     const review = buildReview(s, templateB, exerciseById);
     const chin = review.find((x) => x.exercise.name === 'Chin-ups')!;
     expect(chin.outcome).toBe('missed');
-    expect(chin.suggested).toEqual([5, 5, 5]);
+    expect(chin.next).toEqual([5, 5, 5]);
     const crunch = review.find((x) => x.exercise.name === 'Crunch')!;
     expect(crunch.outcome).toBe('not_done');
-    expect(crunch.suggested).toEqual([5, 5, 5]);
+    expect(crunch.next).toEqual([5, 5, 5]);
   });
 
-  it('holds move up by 5 s, per side for unilateral exercises', () => {
+  it('holds stay the same, per side for unilateral exercises', () => {
     let s = startB();
     s = logAll(s, 'Side plank', [20, 20, 25], true);
     const r = buildReview(s, templateB, exerciseById).find((x) => x.exercise.name === 'Side plank')!;
-    expect(r.suggested).toEqual([20, 20, 25]);
+    expect(r.outcome).toBe('hit');
+    expect(r.next).toEqual([20, 20, 20]);
   });
 
   it('never updates the plan for swapped or added exercises', () => {
@@ -63,7 +64,7 @@ describe('buildReview', () => {
     const review = buildReview(s, templateB, exerciseById);
     const pull = review.find((x) => x.exercise.name === 'Pull-ups')!;
     const push = review.find((x) => x.exercise.name === 'Push-ups')!;
-    expect(pull.outcome).toBe('progressed');
+    expect(pull.outcome).toBe('hit');
     expect(pull.templateExerciseId).toBeUndefined();
     expect(push.templateExerciseId).toBeUndefined();
   });

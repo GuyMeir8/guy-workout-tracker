@@ -1,5 +1,6 @@
 import { addDays, addMonths, addWeeks, addYears, differenceInCalendarWeeks, parseISO, startOfMonth, startOfWeek } from 'date-fns';
 import { toDateKey } from './dates';
+import { isNegativesOnly } from './rounds';
 import { isSetLogged } from './session';
 import { sessionCountsAsDone } from './rotation';
 import type { Activity, DateKey, ID, Session, SetEntry, Timestamp } from './types';
@@ -114,7 +115,8 @@ export interface ExercisePoint {
 export function exerciseHistory(exerciseId: ID, unilateral: boolean, sessions: readonly Session[]): ExercisePoint[] {
   const out: ExercisePoint[] = [];
   for (const s of countedSessions(sessions)) {
-    const rows = s.exercises.filter((e) => e.exerciseId === exerciseId);
+    // Charts count real reps, so rows with only negatives are left out.
+    const rows = s.exercises.filter((e) => e.exerciseId === exerciseId && !isNegativesOnly(e));
     const sets = rows.flatMap((e) => e.sets.filter(isSetLogged));
     if (!sets.length) continue;
     const results = sets.map((x) => setResult(x, unilateral));
@@ -137,7 +139,7 @@ export function exerciseHistory(exerciseId: ID, unilateral: boolean, sessions: r
 export function loggedExerciseCounts(sessions: readonly Session[]): Map<ID, number> {
   const m = new Map<ID, number>();
   for (const s of countedSessions(sessions)) {
-    const ids = new Set(s.exercises.filter((e) => e.sets.some(isSetLogged)).map((e) => e.exerciseId));
+    const ids = new Set(s.exercises.filter((e) => !isNegativesOnly(e) && e.sets.some(isSetLogged)).map((e) => e.exerciseId));
     for (const id of ids) m.set(id, (m.get(id) ?? 0) + 1);
   }
   return m;

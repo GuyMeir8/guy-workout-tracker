@@ -1,16 +1,19 @@
 /**
- * End-of-workout review: what each exercise suggests as the next target,
+ * End-of-workout review: whether each exercise reached its target,
  * and how the chosen targets are written back to the workout plan.
  */
 
-import { suggestNextTarget } from './progression';
-import { negativesOf, suggestNegTarget } from './negatives';
+import { hitAllTargets } from './progression';
+import { hitAllNegTargets } from './negatives';
+import { isNegativesOnly, rowNegatives } from './rounds';
 import { isSetLogged } from './session';
+import { allSkipped } from './superset';
 import type { Exercise, ID, Session, SessionExercise, WorkoutTemplate } from './types';
 
 export type ReviewOutcome =
-  | 'progressed' // every planned set hit: target goes up one step
+  | 'hit' // every planned set reached its target
   | 'missed' // something logged, but not every planned set hit
+  | 'skipped' // planned as 0 in every set, and nothing logged
   | 'not_done'; // nothing logged for this exercise
 
 export interface ReviewItem {
@@ -22,10 +25,21 @@ export interface ReviewItem {
    * that were swapped in or added for today only: those never change the plan.
    */
   templateExerciseId?: ID;
-  /** Suggested next target (same as today's target unless progressed). */
-  suggested: number[];
-  /** Suggested next negatives, for exercises with negatives. */
-  suggestedNegatives?: number[];
+  /** Next time's target unless the user changes it: the same as today's. */
+  next: number[];
+  /** The same for negatives, for exercises with negatives. */
+  nextNegatives?: number[];
+}
+
+function reachedTarget(item: SessionExercise, exercise: Exercise): boolean {
+  if (isNegativesOnly(item)) {
+    const done = item.sets.map((s) => ({ value: isSetLogged(s) ? (s.negatives ?? 0) : null }));
+    return hitAllTargets(item.negatives!, done, false);
+  }
+  const neg = rowNegatives(exercise, item);
+  return neg
+    ? hitAllNegTargets(item.target, item.negatives, item.sets, neg.max)
+    : hitAllTargets(item.target, item.sets, exercise.unilateral);
 }
 
 export function buildReview(
@@ -40,21 +54,14 @@ export function buildReview(
     if (!exercise) continue;
     const inPlan =
       !!item.templateExerciseId && !item.swappedFromExerciseId && rows.has(item.templateExerciseId);
-    const neg = negativesOf(exercise);
-    const negSuggestion = neg && item.negatives ? suggestNegTarget(item.target, item.negatives, item.sets, neg.max) : null;
-    const { target, progressed } =
-      negSuggestion ??
-      suggestNextTarget(item.target, item.sets, {
-        unilateral: exercise.unilateral,
-        step: exercise.step,
-      });
+    const logged = item.sets.some(isSetLogged);
     out.push({
       item,
       exercise,
-      outcome: progressed ? 'progressed' : item.sets.some(isSetLogged) ? 'missed' : 'not_done',
+      outcome: reachedTarget(item, exercise) ? 'hit' : logged ? 'missed' : allSkipped(item) ? 'skipped' : 'not_done',
       templateExerciseId: inPlan ? item.templateExerciseId : undefined,
-      suggested: target,
-      ...(negSuggestion ? { suggestedNegatives: negSuggestion.negatives } : {}),
+      next: [...item.target],
+      ...(rowNegatives(exercise, item) ? { nextNegatives: [...item.negatives!] } : {}),
     });
   }
   return out;

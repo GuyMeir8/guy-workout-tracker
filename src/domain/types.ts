@@ -34,7 +34,7 @@ export interface Exercise extends Entity {
   kind: ExerciseKind;
   /** Done per side: left and right are logged separately. */
   unilateral: boolean;
-  /** Progression step: reps or seconds added when a target is hit. */
+  /** Step size: reps or seconds per tap when changing the target in the review. */
   step: number;
   notes?: string;
   /** Hidden from pickers, history kept. */
@@ -47,7 +47,7 @@ export interface Exercise extends Entity {
 }
 
 export interface NegativesConfig {
-  /** Most negatives per set: past this, a real rep is added and negatives go back to 0. */
+  /** Most negatives per set that can be chosen next to real reps. */
   max: number;
   /** Seconds to get to the top before each negative. */
   upSec: number;
@@ -80,11 +80,16 @@ export interface TemplateExercise {
    * Target value per set (reps or seconds). The number of planned sets is
    * `target.length`. For unilateral exercises it applies to each side.
    */
-  target: number[];
+  target: number[]; // 0 (and no negatives) = the exercise sits that set out
   /** Negatives per set, next to `target` (exercises with negatives only). */
   negatives?: number[];
   /** Superset training: done together with the exercise above it. */
   supersetWithPrev?: boolean;
+  /**
+   * Superset training: part of set 1, 2, 3… when each set is defined on its
+   * own. The target then has one value; 0 with negatives means negatives only.
+   */
+  round?: number;
 }
 
 export interface WorkoutTemplate extends Entity {
@@ -132,6 +137,8 @@ export interface SessionExercise {
   negatives?: number[];
   /** Done together with the exercise above it (superset). */
   supersetWithPrev?: boolean;
+  /** Set number, copied from the workout plan (see `TemplateExercise.round`). */
+  round?: number;
 }
 
 export type SessionStatus = 'in_progress' | 'completed';

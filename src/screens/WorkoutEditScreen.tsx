@@ -16,6 +16,15 @@ import {
   updateWarmup,
   type WarmupList,
 } from "../domain/editing";
+import {
+  addToRound,
+  endsSuperset,
+  joinRounds,
+  otherRows,
+  roundsOf,
+  splitSupersetIntoRounds,
+} from "../domain/rounds";
+import { SetsEditor } from "../components/SetsEditor";
 import { formatNegTarget, negativesOf } from "../domain/negatives";
 import { NegTargetEditor } from "../components/NegTargetEditor";
 import { PLACEHOLDER_TARGET, defaultTargetFor } from "../domain/session";
@@ -309,6 +318,8 @@ export function WorkoutEditScreen() {
   const [sheet, setSheet] = useState<
     "add" | "create" | "delete" | "copyWarmup" | null
   >(null);
+  /** Set the picker adds to; null for the ordinary exercises. */
+  const [addTo, setAddTo] = useState<number | null>(null);
   const [copiedWarmup, setCopiedWarmup] = useState(false);
   const [saving, setSaving] = useState(false);
   const leaving = useRef(false);
@@ -348,6 +359,16 @@ export function WorkoutEditScreen() {
   };
   const exerciseById = new Map(data.exercises.map((e) => [e.id, e]));
   const superset = !!data.settings?.supersetTraining;
+  const rounds = roundsOf(t.exercises);
+  const others = otherRows(t.exercises);
+  const addExercise = (exId: string, target: number[]) => {
+    change((x) =>
+      addTo
+        ? addToRound(x, addTo, exId, target.find((v) => v > 0) ?? target[0])
+        : addTemplateExercise(x, exId, target),
+    );
+    setSheet(null);
+  };
   const otherWorkouts = data.templates
     .filter((x) => x.id !== t.id && !x.deletedAt)
     .sort((a, b) => a.code.localeCompare(b.code));
@@ -470,17 +491,44 @@ export function WorkoutEditScreen() {
         </button>
       )}
 
-      <SectionTitle>Exercises</SectionTitle>
-      {t.exercises.length === 0 && (
-        <p className="text-sm text-muted">No exercises yet.</p>
+      {(superset || rounds.length > 0) && (
+        <>
+          <SectionTitle>Sets</SectionTitle>
+          <SetsEditor
+            template={t}
+            exerciseById={exerciseById}
+            change={change}
+            onAddExercise={(round) => {
+              setAddTo(round);
+              setSheet("add");
+            }}
+          />
+        </>
+      )}
+
+      <SectionTitle>
+        {rounds.length > 0 ? "Exercises after the sets" : "Exercises"}
+      </SectionTitle>
+      {others.length === 0 && (
+        <p className="text-sm text-muted">
+          {rounds.length > 0
+            ? "None. Add exercises here that stay the same every set."
+            : "No exercises yet."}
+        </p>
       )}
       <SortableList
-        items={t.exercises}
+        items={others}
         getKey={(row) => row.id}
         getLabel={(row) => exerciseById.get(row.exerciseId)?.name ?? "exercise"}
         onMove={(from, to) => {
           setOpen(null);
-          change((x) => ({ ...x, exercises: moveItem(x.exercises, from, to) }));
+          change((x) => ({
+            ...x,
+            exercises: joinRounds(
+              roundsOf(x.exercises).map((r) => r.rows),
+              moveItem(otherRows(x.exercises), from, to),
+            ),
+          }));
         }}
         className="space-y-2"
         itemClassName="rounded-2xl bg-surface p-2"
@@ -575,13 +623,30 @@ export function WorkoutEditScreen() {
                   )}
                 </div>
               )}
+              {superset && endsSuperset(others, i) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(null);
+                    change((x) =>
+                      splitSupersetIntoRounds(x, row.id, exerciseById),
+                    );
+                  }}
+                  className="mt-1 h-11 w-full rounded-xl text-sm font-medium text-accent active:bg-surface-2"
+                >
+                  Define each set of this superset separately
+                </button>
+              )}
             </>
           );
         }}
       />
       <button
         type="button"
-        onClick={() => setSheet("add")}
+        onClick={() => {
+          setAddTo(null);
+          setSheet("add");
+        }}
         className={addButton}
       >
         + Add exercise
@@ -624,7 +689,7 @@ export function WorkoutEditScreen() {
 
       <Sheet
         open={sheet === "add"}
-        title={`Add to workout ${t.code}`}
+        title={addTo ? `Add to set ${addTo}` : `Add to workout ${t.code}`}
         onClose={() => setSheet(null)}
       >
         <button
@@ -636,13 +701,13 @@ export function WorkoutEditScreen() {
         </button>
         <ExercisePicker
           exercises={data.exercises}
-          exclude={new Set(t.exercises.map((r) => r.exerciseId))}
-          onPick={(e) => {
-            change((x) =>
-              addTemplateExercise(x, e.id, defaultTargetFor(e, data.templates)),
-            );
-            setSheet(null);
-          }}
+          // A set can have the same exercise twice (e.g. pull-ups, then negatives).
+          exclude={
+            addTo ? undefined : new Set(others.map((r) => r.exerciseId))
+          }
+          onPick={(e) =>
+            addExercise(e.id, defaultTargetFor(e, data.templates))
+          }
         />
       </Sheet>
 
@@ -653,12 +718,7 @@ export function WorkoutEditScreen() {
       >
         <NewExerciseForm
           onCancel={() => setSheet("add")}
-          onCreate={(exId, kind) => {
-            change((x) =>
-              addTemplateExercise(x, exId, PLACEHOLDER_TARGET[kind]),
-            );
-            setSheet(null);
-          }}
+          onCreate={(exId, kind) => addExercise(exId, PLACEHOLDER_TARGET[kind])}
         />
       </Sheet>
 

@@ -1,3 +1,4 @@
+import { planSummary } from '../domain/rounds';
 import { useLiveQuery } from 'dexie-react-hooks';
 import type { ReactNode } from 'react';
 import { db } from '../db/db';
@@ -149,7 +150,7 @@ export function SettingsScreen() {
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent-soft font-semibold text-accent">{t.code}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{t.name}</span>
-                  <span className="block text-xs text-muted">{t.exercises.length} exercises</span>
+                  <span className="block text-xs text-muted">{planSummary(t)}</span>
                 </span>
               </button>
               <MoveButtons

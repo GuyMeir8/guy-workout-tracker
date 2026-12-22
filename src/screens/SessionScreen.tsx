@@ -12,12 +12,14 @@ import {
   isSetLogged,
   defaultNegativesFor,
   lastResultFor,
+  lastResultForRow,
   loggedSetCount,
   logSet,
   removeExercise,
   removeSet,
   setExerciseNotes,
   swapExercise,
+  swapInRound,
   targetForSet,
   toggleWarmup,
   type SetValues,
@@ -33,7 +35,10 @@ import { RunCard } from '../components/RunCard';
 import { NegativesGuide } from '../components/NegativesGuide';
 import { NegTargetEditor } from '../components/NegTargetEditor';
 import { negativesOf, negTargetForSet } from '../domain/negatives';
-import { inSuperset, nextInSuperset, supersetRestOf } from '../domain/superset';
+import { inSuperset, nextInSuperset, nextRoundStart, planIndex, supersetRestOf } from '../domain/superset';
+import { roundsOf, rowNegatives } from '../domain/rounds';
+import { RoundCard } from '../components/RoundCard';
+import { StepEditor } from '../components/StepEditor';
 import { WarmupCard } from '../components/WarmupCard';
 import { WarmupTimer } from '../components/WarmupTimer';
 import { parseWarmupAmount } from '../domain/warmup';
@@ -43,6 +48,8 @@ import { formatClock, useNow } from '../hooks/useNow';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { tap, unlockAudio } from '../lib/feedback';
 import { setSessionNegTarget, setSessionTarget, stretchesOf } from '../domain/editing';
+import { followsPlan, increaseHint, sessionsWithoutChange } from '../domain/progression';
+import { IncreaseHint } from '../components/IncreaseHint';
 import { TargetEditor } from '../components/TargetEditor';
 import { useGoBack } from '../components/ui';
 
@@ -120,6 +127,11 @@ export function SessionScreen() {
   const stretches = stretchesOf(template);
   const timedWarmup = sheet?.kind === 'warmup' ? [...stretches, ...warmup].find((w) => w.id === sheet.itemId) : undefined;
   const timedAmount = parseWarmupAmount(timedWarmup?.detail);
+  // Gone as soon as a target is changed for today.
+  const hint =
+    template && session.status === 'in_progress' && followsPlan(template, session)
+      ? increaseHint(sessionsWithoutChange(template, data.sessions))
+      : null;
   const restSec = data.settings?.restTimerSec ?? 120;
   const autoRest = data.settings?.restTimerAuto ?? true;
   const elapsed = (now - Date.parse(session.startedAt)) / 1000;
@@ -131,9 +143,13 @@ export function SessionScreen() {
     // Newly logged (not an edit): haptic + rest timer.
     if (before && !isSetLogged(before)) {
       tap();
+      const setIndex = session.exercises.find((e) => e.id === exId)!.sets.findIndex((s) => s.id === setId);
       // Superset: a short rest, then the next exercise of the superset; the full rest comes after the last one.
-      const next = nextInSuperset(session, exId);
-      const nextName = next ? exerciseById.get(next.exerciseId)?.name : undefined;
+      const next = nextInSuperset(session, exId, setIndex);
+      const nextSet = next ? undefined : nextRoundStart(session, exId);
+      const following = next ?? nextSet;
+      const followingName = following && exerciseById.get(following.exerciseId)?.name;
+      const nextName = nextSet && followingName ? `Set ${nextSet.round}: ${followingName}` : followingName;
       const sec = next ? supersetRestOf(data.settings) : restSec;
       if (autoRest && sec > 0) setRest({ endsAt: Date.now() + sec * 1000, total: sec, next: nextName });
       else if (next) setRest(null);
@@ -143,7 +159,7 @@ export function SessionScreen() {
   const finish = async () => {
     if (loggedSetCount(session) === 0) return setSheet({ kind: 'finishEmpty' });
     if (session.status !== 'completed') await change((s) => finishSession(s));
-    // The review suggests next targets; once saved, Done just goes home.
+    // The review sets next time's targets; once saved, Done just goes home.
     if (session.reviewedAt) goBack();
     else navigate(`/session/${session.id}/review`, { replace: true });
   };
@@ -157,7 +173,16 @@ export function SessionScreen() {
   const menuExercise = menuItem ? exerciseById.get(menuItem.exerciseId) : undefined;
   const timerSet =
     sheet?.kind === 'timer' || sheet?.kind === 'guide' ? (menuItem?.sets.findIndex((s) => s.id === sheet.setId) ?? -1) : -1;
+  // In a set defined on its own, the title says which set: "Set 2 · Pull-ups".
+  const inRound = menuItem?.round;
+  const timerTitle = !menuExercise
+    ? ''
+    : inRound
+      ? `Set ${inRound} · ${menuExercise.name}`
+      : `${menuExercise.name} · set ${timerSet + 1}`;
+  const rounds = roundsOf(session.exercises);
   const menuNeg = negativesOf(menuExercise) && menuItem?.negatives ? menuItem.negatives : null;
+  const guideConfig = menuItem?.round ? rowNegatives(menuExercise, menuItem) : negativesOf(menuExercise);
   const supersetCount = (i: number) => {
     // Position within a run of exercises linked as a superset, e.g. "1 of 2".
     let start = i;
@@ -187,7 +212,7 @@ export function SessionScreen() {
             {template ? `Workout ${template.code} · ${template.name}` : 'Workout'}
           </div>
           <div className="text-xs text-muted tabular-nums">
-            {session.status === 'completed' ? 'Finished' : formatClock(elapsed)} · {loggedSetCount(session)} sets
+            {session.status === 'completed' ? 'Finished' : formatClock(elapsed)} · {loggedSetCount(session)} {loggedSetCount(session) === 1 ? 'set' : 'sets'}
           </div>
         </div>
         <button
@@ -201,6 +226,7 @@ export function SessionScreen() {
       </header>
 
       <div className="animate-rise-in mt-4 space-y-3">
+        <IncreaseHint text={hint} />
         {template?.startWithRun && <RunCard session={session} />}
 
         {[
@@ -224,8 +250,35 @@ export function SessionScreen() {
           />
         ))}
 
+        {/* Sets defined one by one */}
+        {rounds.map((r) => (
+          <RoundCard
+            key={r.round}
+            round={r}
+            count={rounds.length}
+            exerciseById={exerciseById}
+            lastFor={(row) => lastResultForRow(row, data.sessions, session.id)}
+            drafts={drafts}
+            onDraft={(setId, d) => setDrafts((prev) => ({ ...prev, [setId]: d }))}
+            onLog={log}
+            onClear={(exId, setId) => void change((s) => clearSet(s, exId, setId))}
+            onTimer={(exId, setId) => {
+              unlockAudio();
+              setRest(null);
+              setSheet({ kind: 'timer', exId, setId });
+            }}
+            onGuide={(exId, setId) => {
+              unlockAudio();
+              setRest(null);
+              setSheet({ kind: 'guide', exId, setId });
+            }}
+            onMenu={(exId) => setSheet({ kind: 'menu', exId })}
+          />
+        ))}
+
         {/* Exercises */}
         {session.exercises.map((item, i) => {
+          if (item.round) return null;
           const exercise = exerciseById.get(item.exerciseId);
           if (!exercise) return null;
           return (
@@ -322,7 +375,7 @@ export function SessionScreen() {
       )}
 
       {/* Exercise options */}
-      <Sheet open={sheet?.kind === 'menu' && !!menuExercise} title={menuExercise?.name ?? ''} onClose={closeSheet}>
+      <Sheet open={sheet?.kind === 'menu' && !!menuExercise} title={menuExercise ? (inRound ? timerTitle : menuExercise.name) : ''} onClose={closeSheet}>
         {menuItem && (
           <div className="space-y-2">
             <NotesField
@@ -372,11 +425,16 @@ export function SessionScreen() {
       >
         <ExercisePicker
           exercises={data.exercises}
-          exclude={new Set(session.exercises.map((e) => e.exerciseId))}
+          // Sets can repeat an exercise, so only the one being swapped is left out there.
+          exclude={
+            new Set(inRound && menuItem ? [menuItem.exerciseId] : session.exercises.filter((e) => !e.round).map((e) => e.exerciseId))
+          }
           onPick={(ex) => {
             const target = defaultTargetFor(ex, data.templates);
             const negatives = defaultNegativesFor(ex, data.templates);
-            if (sheet?.kind === 'swap') void change((s) => swapExercise(s, sheet.exId, ex, target, negatives));
+            if (sheet?.kind === 'swap' && inRound && menuExercise)
+              void change((s) => swapInRound(s, sheet.exId, menuExercise, ex, target.find((v) => v > 0) ?? target[0]));
+            else if (sheet?.kind === 'swap') void change((s) => swapExercise(s, sheet.exId, ex, target, negatives));
             else void change((s) => addExercise(s, ex, target, negatives));
             closeSheet();
           }}
@@ -391,7 +449,18 @@ export function SessionScreen() {
       >
         {sheet?.kind === 'target' && menuItem && menuExercise && targetDraft && (
           <>
-            {menuNeg && negDraft ? (
+            {inRound ? (
+              <StepEditor
+                exercise={menuExercise}
+                target={targetDraft}
+                negatives={negDraft ?? undefined}
+                label="Today's target"
+                onChange={(v) => {
+                  setTargetDraft(v.target);
+                  setNegDraft(v.negatives ?? null);
+                }}
+              />
+            ) : menuNeg && negDraft ? (
               <NegTargetEditor
                 label="Today's target"
                 target={targetDraft}
@@ -412,13 +481,13 @@ export function SessionScreen() {
               />
             )}
             <p className="mt-3 text-xs text-muted">
-              Applies to this workout. At the end, the review suggests next time's target from it.
+              Applies to this workout. At the end, you can keep it for next time or change it.
             </p>
             <button
               type="button"
               onClick={() => {
                 void change((s) =>
-                  menuNeg && negDraft
+                  (menuNeg || inRound) && negDraft
                     ? setSessionNegTarget(s, menuItem.id, targetDraft, negDraft)
                     : setSessionTarget(s, menuItem.id, targetDraft),
                 );
@@ -451,12 +520,12 @@ export function SessionScreen() {
       {/* Hold timer */}
       <Sheet
         open={sheet?.kind === 'timer' && !!menuExercise && timerSet >= 0}
-        title={menuExercise ? `${menuExercise.name} · set ${timerSet + 1}` : ''}
+        title={timerTitle}
         onClose={closeSheet}
       >
         {sheet?.kind === 'timer' && menuItem && menuExercise && (
           <HoldTimer
-            target={targetForSet(menuItem.target, timerSet)}
+            target={targetForSet(menuItem.target, planIndex(menuItem, timerSet))}
             unilateral={menuExercise.unilateral}
             onCancel={closeSheet}
             onDone={(values) => {
@@ -470,16 +539,16 @@ export function SessionScreen() {
       {/* Guided set with negatives (superset training) */}
       <Sheet
         open={sheet?.kind === 'guide' && !!menuExercise && timerSet >= 0}
-        title={menuExercise ? `${menuExercise.name} · set ${timerSet + 1}` : ''}
+        title={timerTitle}
         onClose={closeSheet}
       >
-        {sheet?.kind === 'guide' && menuItem && menuExercise && negativesOf(menuExercise) && timerSet >= 0 && (
+        {sheet?.kind === 'guide' && menuItem && menuExercise && guideConfig && timerSet >= 0 && (
           <NegativesGuide
             key={sheet.setId}
             exerciseName={menuExercise.name}
-            reps={targetForSet(menuItem.target, timerSet)}
-            negatives={negTargetForSet(menuItem.negatives, timerSet)}
-            config={negativesOf(menuExercise)!}
+            reps={targetForSet(menuItem.target, planIndex(menuItem, timerSet))}
+            negatives={negTargetForSet(menuItem.negatives, planIndex(menuItem, timerSet))}
+            config={guideConfig}
             onCancel={closeSheet}
             onDone={(values) => {
               log(menuItem.id, sheet.setId, values);

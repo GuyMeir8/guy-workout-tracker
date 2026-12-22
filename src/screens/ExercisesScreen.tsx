@@ -6,6 +6,8 @@ import { db } from "../db/db";
 import { createExercise, updateExercise, updateTemplate } from "../db/edit";
 import { setTemplateNegTarget, setTemplateTarget } from "../domain/editing";
 import { negativesOf } from "../domain/negatives";
+import { setStep } from "../domain/rounds";
+import { StepEditor } from "../components/StepEditor";
 import { NegTargetEditor } from "../components/NegTargetEditor";
 import { useSettings } from "../hooks/useAppData";
 import { formatResult, isSetLogged } from "../domain/session";
@@ -212,9 +214,9 @@ export function ExerciseScreen() {
       {!neg && (
       <div className="mt-2 flex items-center justify-between rounded-2xl bg-surface p-2 pl-4">
         <span>
-          <span className="block">Progression step</span>
+          <span className="block">Step size</span>
           <span className="block text-xs text-muted">
-            Added when you hit the target
+            How much + and − change the target in the review
           </span>
         </span>
         <span className="flex items-center gap-1">
@@ -271,7 +273,7 @@ export function ExerciseScreen() {
                 <>
                   <CountRow
                     label="Most negatives per set"
-                    hint="After that, +1 real rep and negatives back to 0"
+                    hint="The highest number you can choose"
                     value={neg.max}
                     min={1}
                     max={10}
@@ -313,11 +315,23 @@ export function ExerciseScreen() {
             <div key={row.id} className="rounded-2xl bg-surface p-4">
               <p className="mb-2 text-sm font-medium">
                 Workout {t.code} · {t.name}
-                {e.unilateral && (
+                {row.round && ` · Set ${row.round}`}
+                {e.unilateral && !row.round && (
                   <span className="text-muted"> (per side)</span>
                 )}
               </p>
-              {neg ? (
+              {row.round ? (
+                <StepEditor
+                  exercise={e}
+                  target={row.target}
+                  negatives={row.negatives}
+                  chooseMode
+                  label={`Workout ${t.code} set ${row.round}`}
+                  onChange={(values) =>
+                    void updateTemplate(t.id, (x) => setStep(x, row.id, values))
+                  }
+                />
+              ) : neg ? (
                 <NegTargetEditor
                   label={`Target in workout ${t.code}`}
                   target={row.target}

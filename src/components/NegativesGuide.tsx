@@ -28,6 +28,7 @@ export function NegativesGuide({ exerciseName, reps: targetReps, negatives, conf
   const now = useNow(100);
   const finished = useRef(false);
   const { upSec, downSec } = config;
+  const negativesOnly = targetReps === 0;
 
   const phase = startAt === null ? null : negPhaseAt(startAt, count, upSec, downSec, now);
 
@@ -90,20 +91,27 @@ export function NegativesGuide({ exerciseName, reps: targetReps, negatives, conf
     return (
       <div className="flex flex-col items-center text-center">
         <p className="text-sm text-muted">Do</p>
-        <p className="mt-1 text-6xl font-semibold tabular-nums">{reps}</p>
-        <p className="mt-1 text-lg">{exerciseName}</p>
-        <p className="mt-1 text-sm text-muted">
-          {count > 0 ? `then ${count} negative${count > 1 ? 's' : ''}` : 'no negatives this set'}
+        <p className="mt-1 text-6xl font-semibold tabular-nums">{negativesOnly ? count : reps}</p>
+        <p className="mt-1 text-lg">
+          {exerciseName}
+          {negativesOnly && ` – negative${count === 1 ? '' : 's'}`}
         </p>
+        {!negativesOnly && (
+          <p className="mt-1 text-sm text-muted">
+            {count > 0 ? `then ${count} negative${count > 1 ? 's' : ''}` : 'no negatives this set'}
+          </p>
+        )}
 
         <div className="mt-5 w-full space-y-2 rounded-2xl bg-surface-2 p-3 text-left">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-muted">Reps done</span>
-            <Stepper value={reps} min={0} onChange={setReps} ariaLabel="reps done" />
-          </div>
+          {!negativesOnly && (
+            <div className="flex items-center justify-between">
+              <span className="text-sm text-muted">Reps done</span>
+              <Stepper value={reps} min={0} onChange={setReps} ariaLabel="reps done" />
+            </div>
+          )}
           <div className="flex items-center justify-between">
             <span className="text-sm text-muted">Negatives</span>
-            <Stepper value={count} min={0} onChange={setCount} ariaLabel="negatives to do" />
+            <Stepper value={count} min={negativesOnly ? 1 : 0} onChange={setCount} ariaLabel="negatives to do" />
           </div>
         </div>
 
@@ -112,7 +120,7 @@ export function NegativesGuide({ exerciseName, reps: targetReps, negatives, conf
           onClick={start}
           className="mt-4 h-14 w-full rounded-2xl bg-accent text-base font-semibold text-accent-fg active:opacity-90"
         >
-          {count > 0 ? 'Done – start negatives' : 'Done – log set'}
+          {negativesOnly ? 'Start negatives' : count > 0 ? 'Done – start negatives' : 'Done – log set'}
         </button>
         <button type="button" onClick={onCancel} className="mt-2 h-12 w-full text-sm font-medium text-muted">
           Cancel
