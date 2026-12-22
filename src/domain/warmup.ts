@@ -12,6 +12,7 @@ export interface WarmupAmount {
 }
 
 export const DEFAULT_WARMUP_AMOUNT: WarmupAmount = { value: 10, unit: 'reps', perSide: false };
+export const DEFAULT_STRETCH_AMOUNT: WarmupAmount = { value: 30, unit: 'sec', perSide: true };
 
 /** Reads stored text. Plain numbers ("15") count as reps; "30 s" / "30 sec" as seconds. */
 export function parseWarmupAmount(detail: string | undefined): WarmupAmount {

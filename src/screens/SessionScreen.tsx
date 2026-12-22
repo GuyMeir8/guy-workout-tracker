@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { Timer } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { discardSession, updateSession } from '../db/sessions';
@@ -35,14 +34,15 @@ import { NegativesGuide } from '../components/NegativesGuide';
 import { NegTargetEditor } from '../components/NegTargetEditor';
 import { negativesOf, negTargetForSet } from '../domain/negatives';
 import { inSuperset, nextInSuperset, supersetRestOf } from '../domain/superset';
+import { WarmupCard } from '../components/WarmupCard';
 import { WarmupTimer } from '../components/WarmupTimer';
 import { parseWarmupAmount } from '../domain/warmup';
 import { Sheet } from '../components/Sheet';
-import { BackIcon, CheckIcon, ChevronIcon, MoreIcon } from '../components/icons';
+import { BackIcon, MoreIcon } from '../components/icons';
 import { formatClock, useNow } from '../hooks/useNow';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { tap, unlockAudio } from '../lib/feedback';
-import { setSessionNegTarget, setSessionTarget } from '../domain/editing';
+import { setSessionNegTarget, setSessionTarget, stretchesOf } from '../domain/editing';
 import { TargetEditor } from '../components/TargetEditor';
 import { useGoBack } from '../components/ui';
 
@@ -83,7 +83,6 @@ export function SessionScreen() {
     const saved = loadRest(id);
     return saved ? { endsAt: saved.endsAt, total: saved.total, next: saved.next } : null;
   });
-  const [warmupOpen, setWarmupOpen] = useState<boolean | null>(null);
   const now = useNow(1000);
 
   const session = data?.session;
@@ -118,11 +117,9 @@ export function SessionScreen() {
 
   const template = data.templates.find((t) => t.id === session.templateId);
   const warmup = template?.warmup ?? [];
-  const warmupDoneCount = warmup.filter((w) => session.warmupDone.includes(w.id)).length;
-  const warmupComplete = warmup.length > 0 && warmupDoneCount === warmup.length;
-  const timedWarmup = sheet?.kind === 'warmup' ? warmup.find((w) => w.id === sheet.itemId) : undefined;
+  const stretches = stretchesOf(template);
+  const timedWarmup = sheet?.kind === 'warmup' ? [...stretches, ...warmup].find((w) => w.id === sheet.itemId) : undefined;
   const timedAmount = parseWarmupAmount(timedWarmup?.detail);
-  const showWarmup = warmupOpen ?? !warmupComplete;
   const restSec = data.settings?.restTimerSec ?? 120;
   const autoRest = data.settings?.restTimerAuto ?? true;
   const elapsed = (now - Date.parse(session.startedAt)) / 1000;
@@ -206,95 +203,26 @@ export function SessionScreen() {
       <div className="animate-rise-in mt-4 space-y-3">
         {template?.startWithRun && <RunCard session={session} />}
 
-        {/* Warm-up */}
-        {warmup.length > 0 && (
-          <section className="rounded-3xl bg-surface">
-            <button
-              type="button"
-              onClick={() => setWarmupOpen(!showWarmup)}
-              aria-expanded={showWarmup}
-              className="flex h-14 w-full items-center gap-2 px-4 text-left"
-            >
-              <span className="flex-1 font-semibold">Warm-up</span>
-              <span className={`text-sm tabular-nums ${warmupComplete ? 'text-accent' : 'text-muted'}`}>
-                {warmupDoneCount}/{warmup.length}
-              </span>
-              <ChevronIcon
-                width={20}
-                height={20}
-                className={`text-muted transition-transform ${showWarmup ? 'rotate-180' : ''}`}
-              />
-            </button>
-            {showWarmup && (
-              <ul className="px-2 pb-2">
-                {warmup.map((w) => {
-                  const done = session.warmupDone.includes(w.id);
-                  const amount = parseWarmupAmount(w.detail);
-                  const timed = amount.unit === 'sec' && !!amount.value;
-                  const toggle = () => {
-                    unlockAudio();
-                    void change((s) => toggleWarmup(s, w.id));
-                  };
-                  const box = (
-                    <span
-                      className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg border transition-colors ${
-                        done ? 'border-accent bg-accent text-accent-fg' : 'border-edge'
-                      }`}
-                    >
-                      {done && <CheckIcon width={16} height={16} />}
-                    </span>
-                  );
-                  const label = <span className={`flex-1 ${done ? 'text-muted line-through' : ''}`}>{w.label}</span>;
-                  // In seconds: the box ticks it off, the rest of the row opens the timer.
-                  if (timed)
-                    return (
-                      <li key={w.id} className="flex items-stretch">
-                        <button
-                          type="button"
-                          aria-pressed={done}
-                          aria-label={`${w.label} done`}
-                          onClick={toggle}
-                          className="grid min-h-12 w-11 shrink-0 place-items-center rounded-2xl active:bg-surface-2"
-                        >
-                          {box}
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Start timer for ${w.label}, ${w.detail}`}
-                          onClick={() => {
-                            unlockAudio();
-                            setRest(null);
-                            setSheet({ kind: 'warmup', itemId: w.id });
-                          }}
-                          className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-2xl py-2 pr-2 pl-1 text-left active:bg-surface-2"
-                        >
-                          {label}
-                          <span className="flex shrink-0 items-center gap-1.5 rounded-lg border border-edge px-2 py-1 text-sm text-accent">
-                            <Timer size={16} strokeWidth={1.75} aria-hidden="true" />
-                            {w.detail}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  return (
-                    <li key={w.id}>
-                      <button
-                        type="button"
-                        aria-pressed={done}
-                        onClick={toggle}
-                        className="flex min-h-12 w-full items-center gap-3 rounded-2xl px-2 py-2 text-left active:bg-surface-2"
-                      >
-                        {box}
-                        {label}
-                        {w.detail && <span className="text-sm text-muted">{w.detail}</span>}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
-        )}
+        {[
+          { title: 'Stretches', items: stretches },
+          { title: 'Warm-up', items: warmup },
+        ].map(({ title, items }) => (
+          <WarmupCard
+            key={title}
+            title={title}
+            items={items}
+            doneIds={session.warmupDone}
+            onToggle={(itemId) => {
+              unlockAudio();
+              void change((s) => toggleWarmup(s, itemId));
+            }}
+            onTimer={(itemId) => {
+              unlockAudio();
+              setRest(null);
+              setSheet({ kind: 'warmup', itemId });
+            }}
+          />
+        ))}
 
         {/* Exercises */}
         {session.exercises.map((item, i) => {

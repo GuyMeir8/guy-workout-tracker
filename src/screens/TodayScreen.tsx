@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router';
 import { format, parseISO } from 'date-fns';
 import { Pencil } from 'lucide-react';
 import { db } from '../db/db';
+import { stretchesOf } from '../domain/editing';
 import { activitySummary, activityType, STRENGTH_CARD, todayCards } from '../domain/activities';
 import { weightId } from '../domain/weight';
 import { WeightSheet } from './WeightScreen';
@@ -300,14 +301,22 @@ export function TodayScreen() {
               {workoutTitle(template)} <span className="text-muted">– {template.name}</span>
             </h3>
             <div className="mt-4 max-h-[45vh] space-y-2 overflow-y-auto">
-              {template.warmup.length > 0 && (
-                <div className="rounded-2xl bg-surface-2 px-4 py-3">
-                  <div className="flex items-baseline justify-between">
-                    <span className="font-medium">Warm-up</span>
-                    <span className="text-sm text-muted">{template.warmup.length} items</span>
-                  </div>
-                  <p className="mt-1 truncate text-sm text-muted">{template.warmup.map((w) => w.label).join(' · ')}</p>
-                </div>
+              {[
+                { title: 'Stretches', items: stretchesOf(template) },
+                { title: 'Warm-up', items: template.warmup },
+              ].map(
+                ({ title, items }) =>
+                  items.length > 0 && (
+                    <div key={title} className="rounded-2xl bg-surface-2 px-4 py-3">
+                      <div className="flex items-baseline justify-between">
+                        <span className="font-medium">{title}</span>
+                        <span className="text-sm text-muted">
+                          {items.length} {items.length === 1 ? 'item' : 'items'}
+                        </span>
+                      </div>
+                      <p className="mt-1 truncate text-sm text-muted">{items.map((w) => w.label).join(' · ')}</p>
+                    </div>
+                  ),
               )}
               <ol className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2">
                 {template.exercises.map((te) => {

@@ -9,16 +9,19 @@ import {
   moveItem,
   removeTemplateExercise,
   removeWarmup,
+  reorderWarmup,
   setSupersetWithPrev,
   setTemplateNegTarget,
   setTemplateTarget,
   updateWarmup,
+  type WarmupList,
 } from "../domain/editing";
 import { formatNegTarget, negativesOf } from "../domain/negatives";
 import { NegTargetEditor } from "../components/NegTargetEditor";
 import { PLACEHOLDER_TARGET, defaultTargetFor } from "../domain/session";
 import { formatTarget } from "../domain/format";
 import {
+  DEFAULT_STRETCH_AMOUNT,
   DEFAULT_WARMUP_AMOUNT,
   formatWarmupAmount,
   parseWarmupAmount,
@@ -128,6 +131,82 @@ function WarmupAmountInput({
         ))}
       </select>
     </div>
+  );
+}
+
+/** Editable list of warm-up items or stretches: name, amount, order, add and remove. */
+function WarmupListEditor({
+  list,
+  items,
+  emptyText,
+  addLabel,
+  newItemLabel,
+  newItemAmount,
+  change,
+}: {
+  list: WarmupList;
+  items: WarmupItem[];
+  emptyText: string;
+  addLabel: string;
+  newItemLabel: string;
+  newItemAmount: WarmupAmount;
+  change: (fn: (x: WorkoutTemplate) => WorkoutTemplate) => void;
+}) {
+  return (
+    <>
+      {items.length === 0 && <p className="text-sm text-muted">{emptyText}</p>}
+      <SortableList
+        items={items}
+        getKey={(w) => w.id}
+        getLabel={(w) => w.label}
+        onMove={(from, to) => change((x) => reorderWarmup(x, from, to, list))}
+        className="space-y-2"
+        itemClassName="space-y-1.5 rounded-2xl bg-surface p-2"
+        renderItem={(w, handle) => (
+          <>
+            <div className="flex items-center gap-0.5">
+              {handle}
+              <TextInput
+                label={list === "stretches" ? "Stretch" : "Warm-up item"}
+                value={w.label}
+                required
+                onSave={(label) =>
+                  change((x) => updateWarmup(x, w.id, label, w.detail, list))
+                }
+                className="h-11"
+              />
+              <button
+                type="button"
+                aria-label={`Remove ${w.label}`}
+                onClick={() => change((x) => removeWarmup(x, w.id, list))}
+                className={removeButton}
+              >
+                ×
+              </button>
+            </div>
+            <div className="pl-9">
+              <WarmupAmountInput
+                item={w}
+                onChange={(detail) =>
+                  change((x) => updateWarmup(x, w.id, w.label, detail, list))
+                }
+              />
+            </div>
+          </>
+        )}
+      />
+      <button
+        type="button"
+        onClick={() =>
+          change((x) =>
+            addWarmup(x, newItemLabel, formatWarmupAmount(newItemAmount), list),
+          )
+        }
+        className={addButton}
+      >
+        {addLabel}
+      </button>
+    </>
   );
 }
 
@@ -342,7 +421,7 @@ export function WorkoutEditScreen() {
         <div className="mt-2">
           <SwitchRow
             label="Start with a run"
-            hint="A Run card at the top of the workout for distance and time"
+            hint="Log distance and time first, then any stretches you add below"
             checked={!!t.startWithRun}
             onChange={(on) =>
               change(({ startWithRun: _drop, ...x }) =>
@@ -353,63 +432,31 @@ export function WorkoutEditScreen() {
         </div>
       )}
 
-      <SectionTitle>Warm-up</SectionTitle>
-      {t.warmup.length === 0 && (
-        <p className="text-sm text-muted">No warm-up.</p>
+      {t.startWithRun && (
+        <>
+          <SectionTitle>Stretches after the run</SectionTitle>
+          <WarmupListEditor
+            list="stretches"
+            items={t.stretches ?? []}
+            emptyText="No stretches. Add the ones you do between the run and the warm-up."
+            addLabel="+ Add stretch"
+            newItemLabel="New stretch"
+            newItemAmount={DEFAULT_STRETCH_AMOUNT}
+            change={change}
+          />
+        </>
       )}
-      <SortableList
+
+      <SectionTitle>Warm-up</SectionTitle>
+      <WarmupListEditor
+        list="warmup"
         items={t.warmup}
-        getKey={(w) => w.id}
-        getLabel={(w) => w.label}
-        onMove={(from, to) =>
-          change((x) => ({ ...x, warmup: moveItem(x.warmup, from, to) }))
-        }
-        className="space-y-2"
-        itemClassName="space-y-1.5 rounded-2xl bg-surface p-2"
-        renderItem={(w, handle) => (
-          <>
-            <div className="flex items-center gap-0.5">
-              {handle}
-              <TextInput
-                label="Warm-up item"
-                value={w.label}
-                required
-                onSave={(label) =>
-                  change((x) => updateWarmup(x, w.id, label, w.detail))
-                }
-                className="h-11"
-              />
-              <button
-                type="button"
-                aria-label={`Remove ${w.label}`}
-                onClick={() => change((x) => removeWarmup(x, w.id))}
-                className={removeButton}
-              >
-                ×
-              </button>
-            </div>
-            <div className="pl-9">
-              <WarmupAmountInput
-                item={w}
-                onChange={(detail) =>
-                  change((x) => updateWarmup(x, w.id, w.label, detail))
-                }
-              />
-            </div>
-          </>
-        )}
+        emptyText="No warm-up."
+        addLabel="+ Add warm-up item"
+        newItemLabel="New item"
+        newItemAmount={DEFAULT_WARMUP_AMOUNT}
+        change={change}
       />
-      <button
-        type="button"
-        onClick={() =>
-          change((x) =>
-            addWarmup(x, "New item", formatWarmupAmount(DEFAULT_WARMUP_AMOUNT)),
-          )
-        }
-        className={addButton}
-      >
-        + Add warm-up item
-      </button>
       {otherWorkouts.length > 0 && t.warmup.length > 0 && (
         <button
           type="button"

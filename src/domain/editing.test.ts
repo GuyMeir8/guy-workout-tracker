@@ -176,3 +176,19 @@ describe('copyWarmupInto', () => {
     expect(copied.id).toBe(b.id);
   });
 });
+
+describe('stretches after the run', () => {
+  it('are edited apart from the warm-up, and only count with a run', async () => {
+    const { reorderWarmup, stretchesOf } = await import('./editing');
+    let t: typeof A = { ...A, startWithRun: true };
+    t = addWarmup(t, 'Calves', '30 s / side', 'stretches');
+    t = addWarmup(t, 'Quads', '30 s / side', 'stretches');
+    t = reorderWarmup(t, 1, 0, 'stretches');
+    expect(stretchesOf(t).map((w) => w.label)).toEqual(['Quads', 'Calves']);
+    expect(t.warmup).toEqual(A.warmup);
+    // Run switched off: hidden but kept, so switching it on again brings them back.
+    expect(stretchesOf({ ...t, startWithRun: undefined })).toEqual([]);
+    for (const w of stretchesOf(t)) t = removeWarmup(t, w.id, 'stretches');
+    expect('stretches' in t).toBe(false);
+  });
+});

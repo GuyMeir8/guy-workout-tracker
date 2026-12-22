@@ -102,16 +102,36 @@ export function setSupersetWithPrev(t: WorkoutTemplate, rowId: ID, on: boolean):
 
 // --- Warm-up -------------------------------------------------------------------
 
-export function addWarmup(t: WorkoutTemplate, label: string, detail?: string): WorkoutTemplate {
-  const item: WarmupItem = { id: newId(), label, ...(detail ? { detail } : {}) };
-  return { ...t, warmup: [...t.warmup, item] };
+/** The two lists of small items a workout can have. */
+export type WarmupList = 'warmup' | 'stretches';
+
+/** The stretches to do after the run; none when the workout doesn't start with one. */
+export const stretchesOf = (t: WorkoutTemplate | undefined): WarmupItem[] =>
+  (t?.startWithRun ? t.stretches : undefined) ?? [];
+
+function mapList(t: WorkoutTemplate, list: WarmupList, fn: (items: WarmupItem[]) => WarmupItem[]): WorkoutTemplate {
+  const items = fn(t[list] ?? []);
+  if (list === 'warmup') return { ...t, warmup: items };
+  // An empty list is left out, so workouts without stretches look as they always did.
+  const { stretches: _drop, ...rest } = t;
+  return items.length > 0 ? { ...rest, stretches: items } : rest;
 }
 
-export function updateWarmup(t: WorkoutTemplate, id: ID, label: string, detail?: string): WorkoutTemplate {
-  return {
-    ...t,
-    warmup: t.warmup.map((w) => (w.id === id ? { id, label, ...(detail ? { detail } : {}) } : w)),
-  };
+export function addWarmup(t: WorkoutTemplate, label: string, detail?: string, list: WarmupList = 'warmup'): WorkoutTemplate {
+  const item: WarmupItem = { id: newId(), label, ...(detail ? { detail } : {}) };
+  return mapList(t, list, (items) => [...items, item]);
+}
+
+export function updateWarmup(
+  t: WorkoutTemplate,
+  id: ID,
+  label: string,
+  detail?: string,
+  list: WarmupList = 'warmup',
+): WorkoutTemplate {
+  return mapList(t, list, (items) =>
+    items.map((w) => (w.id === id ? { id, label, ...(detail ? { detail } : {}) } : w)),
+  );
 }
 
 /**
@@ -125,13 +145,20 @@ export function copyWarmupInto(t: WorkoutTemplate, warmup: WarmupItem[]): Workou
   };
 }
 
-export function removeWarmup(t: WorkoutTemplate, id: ID): WorkoutTemplate {
-  return { ...t, warmup: t.warmup.filter((w) => w.id !== id) };
+export function removeWarmup(t: WorkoutTemplate, id: ID, list: WarmupList = 'warmup'): WorkoutTemplate {
+  return mapList(t, list, (items) => items.filter((w) => w.id !== id));
 }
 
-export function moveWarmup(t: WorkoutTemplate, id: ID, delta: number): WorkoutTemplate {
-  const i = t.warmup.findIndex((w) => w.id === id);
-  return { ...t, warmup: moveItem(t.warmup, i, i + delta) };
+export function moveWarmup(t: WorkoutTemplate, id: ID, delta: number, list: WarmupList = 'warmup'): WorkoutTemplate {
+  return mapList(t, list, (items) => {
+    const i = items.findIndex((w) => w.id === id);
+    return moveItem(items, i, i + delta);
+  });
+}
+
+/** Moves the item at `from` to `to` (drag and drop). */
+export function reorderWarmup(t: WorkoutTemplate, from: number, to: number, list: WarmupList = 'warmup'): WorkoutTemplate {
+  return mapList(t, list, (items) => moveItem(items, from, to));
 }
 
 // --- Rotation --------------------------------------------------------------------
