@@ -2,3 +2,8 @@ node_modules
 dist
 *.local
 .DS_Store
+
+# Private notes for Claude (mentions the people using the app)
+CLAUDE.local.md
+# Type-check cache, changes on every build
+tsconfig.tsbuildinfo
