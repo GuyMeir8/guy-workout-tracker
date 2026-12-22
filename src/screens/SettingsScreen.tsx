@@ -240,6 +240,18 @@ export function SettingsScreen() {
       <Section title="Spreadsheet export">
         <ExportCard />
       </Section>
+
+      {import.meta.env.VITE_BUILD_TIME && (
+        <p className="mt-6 text-center text-xs text-muted">
+          Version{' '}
+          {new Date(import.meta.env.VITE_BUILD_TIME).toLocaleString(undefined, {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+        </p>
+      )}
     </div>
   );
 }

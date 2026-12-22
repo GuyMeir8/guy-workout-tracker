@@ -9,6 +9,16 @@ import { loadSyncEngine, setSyncState } from './sync/status';
 // Ask the browser not to evict our data under storage pressure.
 navigator.storage?.persist?.().catch(() => {});
 
+// Look for a new version whenever the app comes back to the front, not only
+// on a full restart (phones often just resume the app). It is used on next launch.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  navigator.serviceWorker
+    ?.getRegistration()
+    .then((reg) => reg?.update())
+    .catch(() => {});
+});
+
 ensureSeeded(db)
   .catch((err) => console.error('Seeding failed', err))
   .finally(() => {

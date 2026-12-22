@@ -4,9 +4,12 @@ import { askNotificationPermission, notificationsSupported, readNotificationPerm
 type Perm = NotificationPermission | 'unsupported';
 const current = (): Perm => (notificationsSupported() ? Notification.permission : 'unsupported');
 const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+const isSamsung = () => /SamsungBrowser/.test(navigator.userAgent);
 
 /** How to allow notifications by hand, for when the phone shows no prompt. */
 function manualSteps() {
+  if (isSamsung())
+    return 'Open Samsung Internet → ≡ menu → Settings → Sites and downloads (or Privacy) → Site permissions → Notifications, and allow this site. Also check phone Settings → Apps → Samsung Internet → Notifications is on. Then close and reopen this app.';
   return isApple()
     ? 'Open the iPhone Settings app → Notifications → this app → turn on Allow Notifications.'
     : 'Open the app in Chrome, tap the icon left of the address → Permissions (or Site settings) → Notifications → Allow. Then come back here.';

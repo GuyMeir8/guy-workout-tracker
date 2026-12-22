@@ -7,6 +7,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 // (served from /<repo-name>/) as well as locally.
 export default defineConfig({
   base: './',
+  // Build time, shown at the bottom of Settings so you can tell which version a phone is running.
+  define: { 'import.meta.env.VITE_BUILD_TIME': JSON.stringify(new Date().toISOString()) },
   plugins: [
     react(),
     tailwindcss(),
