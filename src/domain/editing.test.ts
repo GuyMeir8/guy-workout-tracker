@@ -177,6 +177,30 @@ describe('copyWarmupInto', () => {
   });
 });
 
+describe('stretches after the exercises', () => {
+  it('are a list of their own, shown with or without a run', () => {
+    let t = addWarmup(A, 'Hamstrings', '30 s / side', 'endStretches');
+    expect(t.endStretches?.map((w) => w.label)).toEqual(['Hamstrings']);
+    expect(t.warmup).toEqual(A.warmup);
+    expect('stretches' in t).toBe(false);
+    t = removeWarmup(t, t.endStretches![0].id, 'endStretches');
+    expect('endStretches' in t).toBe(false);
+  });
+
+  it('can be copied without touching the other lists', async () => {
+    const { copyWarmupInto } = await import('./editing');
+    let from = addWarmup(A, 'Calves', '30 s', 'stretches');
+    from = addWarmup(from, 'Hamstrings', '30 s / side', 'endStretches');
+    let to = addWarmup(A, 'Old', undefined, 'endStretches');
+    to = copyWarmupInto(to, from.endStretches!, 'endStretches');
+    expect(to.endStretches).toEqual([{ id: expect.any(String), label: 'Hamstrings', detail: '30 s / side' }]);
+    expect(to.endStretches![0].id).not.toBe(from.endStretches![0].id);
+    expect('stretches' in to).toBe(false);
+    expect(to.warmup).toEqual(A.warmup);
+    expect(copyWarmupInto(to, from.stretches!, 'stretches').stretches?.[0].label).toBe('Calves');
+  });
+});
+
 describe('stretches after the run', () => {
   it('are edited apart from the warm-up, and only count with a run', async () => {
     const { reorderWarmup, stretchesOf } = await import('./editing');

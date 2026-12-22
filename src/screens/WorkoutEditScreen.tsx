@@ -176,7 +176,7 @@ function WarmupListEditor({
             <div className="flex items-center gap-0.5">
               {handle}
               <TextInput
-                label={list === "stretches" ? "Stretch" : "Warm-up item"}
+                label={list === "warmup" ? "Warm-up item" : "Stretch"}
                 value={w.label}
                 required
                 onSave={(label) =>
@@ -218,6 +218,13 @@ function WarmupListEditor({
     </>
   );
 }
+
+/** How each list is called in the copy button and its sheet. */
+const COPY_NAME: Record<WarmupList, string> = {
+  warmup: "warm-up",
+  stretches: "stretches after the run",
+  endStretches: "stretches after the exercises",
+};
 
 /** Create an exercise right from the workout editor. */
 function NewExerciseForm({
@@ -320,6 +327,8 @@ export function WorkoutEditScreen() {
   >(null);
   /** Set the picker adds to; null for the ordinary exercises. */
   const [addTo, setAddTo] = useState<number | null>(null);
+  /** List the copy sheet is about, and whether it has been copied. */
+  const [copyList, setCopyList] = useState<WarmupList>("warmup");
   const [copiedWarmup, setCopiedWarmup] = useState(false);
   const [saving, setSaving] = useState(false);
   const leaving = useRef(false);
@@ -372,6 +381,34 @@ export function WorkoutEditScreen() {
   const otherWorkouts = data.templates
     .filter((x) => x.id !== t.id && !x.deletedAt)
     .sort((a, b) => a.code.localeCompare(b.code));
+  const copyName = COPY_NAME[copyList];
+  const copyCount = t[copyList]?.length ?? 0;
+  // Stretches after the run stay hidden in workouts that don't start with one.
+  const withoutRun =
+    copyList === "stretches" ? otherWorkouts.filter((x) => !x.startWithRun) : [];
+  const runNote = withoutRun.length > 0 && (
+    <p className="mt-3 text-sm text-muted">
+      {withoutRun.map((x) => x.code).join(", ")}{" "}
+      {withoutRun.length === 1 ? "doesn't" : "don't"} start with a run, so the
+      stretches only show there once you turn on “Start with a run”.
+    </p>
+  );
+  const copyButton = (list: WarmupList) =>
+    otherWorkouts.length > 0 &&
+    !!t[list]?.length && (
+      <button
+        type="button"
+        onClick={() => {
+          setCopyList(list);
+          setCopiedWarmup(false);
+          setSheet("copyWarmup");
+        }}
+        className="mt-2 h-11 w-full rounded-2xl text-sm font-medium text-accent active:bg-surface-2"
+      >
+        Copy {list === "warmup" ? "this warm-up" : "these stretches"} to all
+        other workouts
+      </button>
+    );
 
   /** Writes the draft (workout + its place in the rotation) to the database. */
   const persist = async () => {
@@ -465,6 +502,7 @@ export function WorkoutEditScreen() {
             newItemAmount={DEFAULT_STRETCH_AMOUNT}
             change={change}
           />
+          {copyButton("stretches")}
         </>
       )}
 
@@ -478,18 +516,7 @@ export function WorkoutEditScreen() {
         newItemAmount={DEFAULT_WARMUP_AMOUNT}
         change={change}
       />
-      {otherWorkouts.length > 0 && t.warmup.length > 0 && (
-        <button
-          type="button"
-          onClick={() => {
-            setCopiedWarmup(false);
-            setSheet("copyWarmup");
-          }}
-          className="mt-2 h-11 w-full rounded-2xl text-sm font-medium text-accent active:bg-surface-2"
-        >
-          Copy this warm-up to all other workouts
-        </button>
-      )}
+      {copyButton("warmup")}
 
       {(superset || rounds.length > 0) && (
         <>
@@ -652,6 +679,18 @@ export function WorkoutEditScreen() {
         + Add exercise
       </button>
 
+      <SectionTitle>Stretches after the exercises</SectionTitle>
+      <WarmupListEditor
+        list="endStretches"
+        items={t.endStretches ?? []}
+        emptyText="No stretches. Add the ones you do at the end of the workout."
+        addLabel="+ Add stretch"
+        newItemLabel="New stretch"
+        newItemAmount={DEFAULT_STRETCH_AMOUNT}
+        change={change}
+      />
+      {copyButton("endStretches")}
+
       <button
         type="button"
         onClick={() => setSheet("delete")}
@@ -724,16 +763,26 @@ export function WorkoutEditScreen() {
 
       <Sheet
         open={sheet === "copyWarmup"}
-        title={copiedWarmup ? "Warm-up copied" : "Copy warm-up to all workouts?"}
+        title={
+          copyList === "warmup"
+            ? copiedWarmup
+              ? "Warm-up copied"
+              : "Copy warm-up to all workouts?"
+            : copiedWarmup
+              ? "Stretches copied"
+              : "Copy stretches to all workouts?"
+        }
         onClose={() => setSheet(null)}
       >
         {copiedWarmup ? (
           <>
             <p className="text-sm text-muted">
-              Workouts {otherWorkouts.map((x) => x.code).join(", ")} now have
-              this warm-up. Each one is a separate copy, so you can still change
-              any workout's warm-up by hand.
+              Workouts {otherWorkouts.map((x) => x.code).join(", ")} now have{" "}
+              {copyList === "warmup" ? "this warm-up" : `these ${copyName}`}.
+              Each one is a separate copy, so you can still change any workout
+              by hand.
             </p>
+            {runNote}
             <button
               type="button"
               onClick={() => setSheet(null)}
@@ -745,12 +794,13 @@ export function WorkoutEditScreen() {
         ) : (
           <>
             <p className="text-sm text-muted">
-              The warm-up in{" "}
+              The {copyName} in{" "}
               {otherWorkouts.map((x) => `${x.code} · ${x.name}`).join(", ")}{" "}
-              is replaced with this one ({t.warmup.length}{" "}
-              {t.warmup.length === 1 ? "item" : "items"}). You can still edit
-              each workout's warm-up by hand afterwards.
+              {copyList === "warmup" ? "is replaced with this one" : "are replaced with these"}{" "}
+              ({copyCount} {copyCount === 1 ? "item" : "items"}). You can still
+              edit each workout by hand afterwards.
             </p>
+            {runNote}
             <div className="mt-5 grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -762,7 +812,11 @@ export function WorkoutEditScreen() {
               <button
                 type="button"
                 onClick={async () => {
-                  await copyWarmupToOthers(t.id, draftRef.current!.template.warmup);
+                  await copyWarmupToOthers(
+                    t.id,
+                    draftRef.current!.template[copyList] ?? [],
+                    copyList,
+                  );
                   setCopiedWarmup(true);
                 }}
                 className="h-12 rounded-xl bg-accent font-semibold text-accent-fg"

@@ -18,7 +18,7 @@ import { IncreaseHint } from '../components/IncreaseHint';
 import { formatTarget } from '../domain/format';
 import { formatNegTarget, negativesOf } from '../domain/negatives';
 import { loggedSetCount } from '../domain/session';
-import type { Activity, WorkoutTemplate } from '../domain/types';
+import type { Activity, WarmupItem, WorkoutTemplate } from '../domain/types';
 import { startSession } from '../db/sessions';
 import { unlockAudio } from '../lib/feedback';
 import { Sheet } from '../components/Sheet';
@@ -80,6 +80,22 @@ function ChoiceCard({
         <span className="mt-1 line-clamp-2 block min-h-[2.75em] text-sm leading-snug text-muted">{detail}</span>
       </span>
     </button>
+  );
+}
+
+/** A warm-up or list of stretches in the workout preview. Shows nothing when empty. */
+function ItemsPreview({ title, items }: { title: string; items: WarmupItem[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="rounded-2xl bg-surface-2 px-4 py-3">
+      <div className="flex items-baseline justify-between">
+        <span className="font-medium">{title}</span>
+        <span className="text-sm text-muted">
+          {items.length} {items.length === 1 ? 'item' : 'items'}
+        </span>
+      </div>
+      <p className="mt-1 truncate text-sm text-muted">{items.map((w) => w.label).join(' · ')}</p>
+    </div>
   );
 }
 
@@ -308,23 +324,8 @@ export function TodayScreen() {
               <IncreaseHint text={increaseHint(sessionsWithoutChange(template, sessions))} />
             </div>
             <div className="mt-4 max-h-[45vh] space-y-2 overflow-y-auto">
-              {[
-                { title: 'Stretches', items: stretchesOf(template) },
-                { title: 'Warm-up', items: template.warmup },
-              ].map(
-                ({ title, items }) =>
-                  items.length > 0 && (
-                    <div key={title} className="rounded-2xl bg-surface-2 px-4 py-3">
-                      <div className="flex items-baseline justify-between">
-                        <span className="font-medium">{title}</span>
-                        <span className="text-sm text-muted">
-                          {items.length} {items.length === 1 ? 'item' : 'items'}
-                        </span>
-                      </div>
-                      <p className="mt-1 truncate text-sm text-muted">{items.map((w) => w.label).join(' · ')}</p>
-                    </div>
-                  ),
-              )}
+              <ItemsPreview title="Stretches" items={stretchesOf(template)} />
+              <ItemsPreview title="Warm-up" items={template.warmup} />
               {roundsOf(template.exercises).map((r) => (
                 <div key={r.round} className="rounded-2xl bg-surface-2 px-4 py-3">
                   <span className="font-medium">Set {r.round}</span>
@@ -361,6 +362,7 @@ export function TodayScreen() {
                 })}
               </ol>
               )}
+              <ItemsPreview title="Stretches after the exercises" items={template.endStretches ?? []} />
             </div>
             <button type="button" onClick={start} disabled={starting} className={`mt-5 ${primaryButton}`}>
               Start workout

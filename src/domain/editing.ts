@@ -103,8 +103,8 @@ export function setSupersetWithPrev(t: WorkoutTemplate, rowId: ID, on: boolean):
 
 // --- Warm-up -------------------------------------------------------------------
 
-/** The two lists of small items a workout can have. */
-export type WarmupList = 'warmup' | 'stretches';
+/** The lists of small items a workout can have: before the exercises, after the run, after the exercises. */
+export type WarmupList = 'warmup' | 'stretches' | 'endStretches';
 
 /** The stretches to do after the run; none when the workout doesn't start with one. */
 export const stretchesOf = (t: WorkoutTemplate | undefined): WarmupItem[] =>
@@ -114,8 +114,8 @@ function mapList(t: WorkoutTemplate, list: WarmupList, fn: (items: WarmupItem[])
   const items = fn(t[list] ?? []);
   if (list === 'warmup') return { ...t, warmup: items };
   // An empty list is left out, so workouts without stretches look as they always did.
-  const { stretches: _drop, ...rest } = t;
-  return items.length > 0 ? { ...rest, stretches: items } : rest;
+  const { [list]: _drop, ...rest } = t;
+  return items.length > 0 ? { ...rest, [list]: items } : rest;
 }
 
 export function addWarmup(t: WorkoutTemplate, label: string, detail?: string, list: WarmupList = 'warmup'): WorkoutTemplate {
@@ -136,14 +136,13 @@ export function updateWarmup(
 }
 
 /**
- * Gives `t` a copy of `warmup` (new ids, so each workout's warm-up can be
- * edited on its own afterwards). Replaces the warm-up it had.
+ * Gives `t` a copy of a warm-up or list of stretches (new ids, so each
+ * workout's list can be edited on its own afterwards). Replaces the one it had.
  */
-export function copyWarmupInto(t: WorkoutTemplate, warmup: WarmupItem[]): WorkoutTemplate {
-  return {
-    ...t,
-    warmup: warmup.map((w) => ({ id: newId(), label: w.label, ...(w.detail ? { detail: w.detail } : {}) })),
-  };
+export function copyWarmupInto(t: WorkoutTemplate, items: WarmupItem[], list: WarmupList = 'warmup'): WorkoutTemplate {
+  return mapList(t, list, () =>
+    items.map((w) => ({ id: newId(), label: w.label, ...(w.detail ? { detail: w.detail } : {}) })),
+  );
 }
 
 export function removeWarmup(t: WorkoutTemplate, id: ID, list: WarmupList = 'warmup'): WorkoutTemplate {

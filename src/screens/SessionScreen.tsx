@@ -24,7 +24,7 @@ import {
   toggleWarmup,
   type SetValues,
 } from '../domain/session';
-import type { Exercise, Session } from '../domain/types';
+import type { Exercise, Session, WarmupItem } from '../domain/types';
 import { ExerciseCard, type Draft } from '../components/ExerciseCard';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { HoldTimer } from '../components/HoldTimer';
@@ -125,7 +125,9 @@ export function SessionScreen() {
   const template = data.templates.find((t) => t.id === session.templateId);
   const warmup = template?.warmup ?? [];
   const stretches = stretchesOf(template);
-  const timedWarmup = sheet?.kind === 'warmup' ? [...stretches, ...warmup].find((w) => w.id === sheet.itemId) : undefined;
+  const endStretches = template?.endStretches ?? [];
+  const timedWarmup =
+    sheet?.kind === 'warmup' ? [...stretches, ...warmup, ...endStretches].find((w) => w.id === sheet.itemId) : undefined;
   const timedAmount = parseWarmupAmount(timedWarmup?.detail);
   // Gone as soon as a target is changed for today.
   const hint =
@@ -192,6 +194,23 @@ export function SessionScreen() {
     return `Superset · ${i - start + 1} of ${end - start + 1}`;
   };
 
+  const checklist = (title: string, items: WarmupItem[]) => (
+    <WarmupCard
+      title={title}
+      items={items}
+      doneIds={session.warmupDone}
+      onToggle={(itemId) => {
+        unlockAudio();
+        void change((s) => toggleWarmup(s, itemId));
+      }}
+      onTimer={(itemId) => {
+        unlockAudio();
+        setRest(null);
+        setSheet({ kind: 'warmup', itemId });
+      }}
+    />
+  );
+
   return (
     <div className="pb-32">
       {/* Header */}
@@ -229,26 +248,8 @@ export function SessionScreen() {
         <IncreaseHint text={hint} />
         {template?.startWithRun && <RunCard session={session} />}
 
-        {[
-          { title: 'Stretches', items: stretches },
-          { title: 'Warm-up', items: warmup },
-        ].map(({ title, items }) => (
-          <WarmupCard
-            key={title}
-            title={title}
-            items={items}
-            doneIds={session.warmupDone}
-            onToggle={(itemId) => {
-              unlockAudio();
-              void change((s) => toggleWarmup(s, itemId));
-            }}
-            onTimer={(itemId) => {
-              unlockAudio();
-              setRest(null);
-              setSheet({ kind: 'warmup', itemId });
-            }}
-          />
-        ))}
+        {checklist('Stretches', stretches)}
+        {checklist('Warm-up', warmup)}
 
         {/* Sets defined one by one */}
         {rounds.map((r) => (
@@ -316,6 +317,8 @@ export function SessionScreen() {
         >
           + Add exercise
         </button>
+
+        {checklist('Stretches after the exercises', endStretches)}
 
         {/* Session notes and RPE */}
         <section className="rounded-3xl bg-surface p-4">

@@ -13,7 +13,7 @@ interface WarmupCardProps {
   onTimer: (id: ID) => void;
 }
 
-/** A checklist on the workout screen (stretches or warm-up). Folds up once everything is done. */
+/** A checklist on the workout screen (warm-up or stretches). Folds up once everything is done. */
 export function WarmupCard({ title, items, doneIds, onToggle, onTimer }: WarmupCardProps) {
   const [open, setOpen] = useState<boolean | null>(null);
   if (items.length === 0) return null;

@@ -103,6 +103,8 @@ export interface WorkoutTemplate extends Entity {
   startWithRun?: boolean;
   /** Done after the run and before the warm-up; only used with `startWithRun`. Ticked off in `Session.warmupDone`. */
   stretches?: WarmupItem[];
+  /** Done after the exercises. Ticked off in `Session.warmupDone`. */
+  endStretches?: WarmupItem[];
 }
 
 // ---------------------------------------------------------------------------
