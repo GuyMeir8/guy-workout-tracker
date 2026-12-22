@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { askNotificationPermission, notificationsSupported } from '../lib/backgroundTimer';
+import { askNotificationPermission, notificationsSupported, readNotificationPermission } from '../lib/backgroundTimer';
 
 type Perm = NotificationPermission | 'unsupported';
 const current = (): Perm => (notificationsSupported() ? Notification.permission : 'unsupported');
@@ -9,7 +9,7 @@ const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
 function manualSteps() {
   return isApple()
     ? 'Open the iPhone Settings app → Notifications → this app → turn on Allow Notifications.'
-    : 'Long-press the app icon → App info → Notifications → turn them on. In Chrome: ⋮ → Settings → Site settings → Notifications, and allow this app.';
+    : 'Open the app in Chrome, tap the icon left of the address → Permissions (or Site settings) → Notifications → Allow. Then come back here.';
 }
 
 /** Settings row: lets timers show as phone notifications while you're in another app. */
@@ -21,7 +21,8 @@ export function TimerAlertsRow() {
 
   // Pick up a change made in the phone's settings when coming back to the app.
   useEffect(() => {
-    const refresh = () => setPerm(current());
+    const refresh = () => void readNotificationPermission().then(setPerm);
+    refresh();
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('focus', refresh);
     return () => {

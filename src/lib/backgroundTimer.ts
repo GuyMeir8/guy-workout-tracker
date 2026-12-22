@@ -27,15 +27,62 @@ let ender = 0;
 let warner = 0;
 
 export const notificationsSupported = () => typeof window !== 'undefined' && 'Notification' in window;
-export const notificationsAllowed = () => notificationsSupported() && Notification.permission === 'granted';
+/** Set when the Permissions API says granted although Notification.permission doesn't (seen on some phones). */
+let grantedByQuery = false;
+export const notificationsAllowed = () =>
+  notificationsSupported() && (Notification.permission === 'granted' || grantedByQuery);
 
-export async function askNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {
+/**
+ * The permission as the browser reports it now. Also asks the Permissions API,
+ * which some phones keep more up to date than Notification.permission.
+ */
+export async function readNotificationPermission(): Promise<NotificationPermission | 'unsupported'> {
   if (!notificationsSupported()) return 'unsupported';
+  const direct = Notification.permission;
+  if (direct !== 'default') return direct;
   try {
-    return await Notification.requestPermission();
+    const status = await navigator.permissions?.query({ name: 'notifications' as PermissionName });
+    if (status?.state === 'granted') {
+      grantedByQuery = true;
+      return 'granted';
+    }
+    if (status?.state === 'denied') return 'denied';
   } catch {
-    return Notification.permission;
+    // Permissions API missing: keep what Notification said.
   }
+  return direct;
+}
+
+/**
+ * Asks to show notifications. Some phones never answer the request (no prompt
+ * shows and the promise never settles), so this stops waiting after `timeoutMs`
+ * and also checks the permission every half second in case it changes meanwhile.
+ */
+export async function askNotificationPermission(timeoutMs = 8000): Promise<NotificationPermission | 'unsupported'> {
+  if (!notificationsSupported()) return 'unsupported';
+  return new Promise((resolve) => {
+    let finished = false;
+    const finish = (p: NotificationPermission | 'unsupported') => {
+      if (finished) return;
+      finished = true;
+      clearInterval(poll);
+      clearTimeout(limit);
+      resolve(p);
+    };
+    const poll = setInterval(() => {
+      void readNotificationPermission().then((p) => p !== 'default' && finish(p));
+    }, 500);
+    const limit = setTimeout(() => void readNotificationPermission().then(finish), timeoutMs);
+    try {
+      // Older browsers only take a callback and return nothing.
+      const result = Notification.requestPermission((p) => finish(p));
+      if (result && typeof result.then === 'function') {
+        result.then(finish, () => void readNotificationPermission().then(finish));
+      }
+    } catch {
+      void readNotificationPermission().then(finish);
+    }
+  });
 }
 
 async function registration() {
