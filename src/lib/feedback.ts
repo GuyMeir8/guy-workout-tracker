@@ -55,6 +55,41 @@ function tone(freq: number, startAt: number, duration: number): OscillatorNode |
   return osc;
 }
 
+/*
+ * Keep-awake sound. Phones put a web app to sleep soon after you switch away,
+ * which freezes the countdown in the notification. Apps that are playing sound
+ * are left running, so while a timer runs in the background we play a very low,
+ * very quiet hum (25 Hz, about -63 dB): too low and quiet to hear, but enough
+ * for the phone to count it as sound.
+ */
+let keepAwakeOsc: OscillatorNode | null = null;
+
+export function startKeepAwake(): void {
+  if (!ctx || keepAwakeOsc) return;
+  try {
+    if (ctx.state === 'suspended') void ctx.resume();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = 25;
+    gain.gain.value = 0.001;
+    osc.connect(gain).connect(ctx.destination);
+    osc.start();
+    keepAwakeOsc = osc;
+  } catch {
+    keepAwakeOsc = null;
+  }
+}
+
+export function stopKeepAwake(): void {
+  try {
+    keepAwakeOsc?.stop();
+    keepAwakeOsc?.disconnect();
+  } catch {
+    // already stopped
+  }
+  keepAwakeOsc = null;
+}
+
 function vibrate(pattern: number | number[]) {
   navigator.vibrate?.(pattern);
 }

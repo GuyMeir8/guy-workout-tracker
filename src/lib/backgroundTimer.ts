@@ -8,6 +8,7 @@
  * permission (asked from the rest timer or Settings).
  */
 import { formatClock } from '../hooks/useNow';
+import { startKeepAwake, stopKeepAwake } from './feedback';
 
 export interface BackgroundTimer {
   /** Shown before the time left, e.g. "Rest". */
@@ -128,10 +129,13 @@ function tick() {
 function stopTicking() {
   window.clearInterval(ticker);
   ticker = 0;
+  stopKeepAwake();
 }
 
 function startTicking() {
   if (ticker || !current || Date.now() >= current.endsAt) return;
+  // Keeps the app awake so the countdown (and the end alert) stay on time.
+  startKeepAwake();
   tick();
   ticker = window.setInterval(tick, 1000);
 }
