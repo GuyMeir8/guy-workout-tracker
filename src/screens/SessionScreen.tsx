@@ -49,6 +49,7 @@ import { useWakeLock } from '../hooks/useWakeLock';
 import { tap, unlockAudio } from '../lib/feedback';
 import { setSessionNegTarget, setSessionTarget, stretchesOf } from '../domain/editing';
 import { followsPlan, increaseHint, sessionsWithoutChange } from '../domain/progression';
+import { firstLook, hasLook, looksBySet, otherLook } from '../domain/look';
 import { IncreaseHint } from '../components/IncreaseHint';
 import { TargetEditor } from '../components/TargetEditor';
 import { useGoBack } from '../components/ui';
@@ -138,10 +139,17 @@ export function SessionScreen() {
   const autoRest = data.settings?.restTimerAuto ?? true;
   const elapsed = (now - Date.parse(session.startedAt)) / 1000;
 
+  // Dips: look in or out, starting the other way than last time.
+  const lookFirst = firstLook(session, data.sessions, exerciseById);
+  const looks = looksBySet(session, lookFirst, exerciseById);
+
   const log = (exId: string, setId: string, values: SetValues) => {
     unlockAudio();
     const before = session.exercises.find((e) => e.id === exId)?.sets.find((s) => s.id === setId);
-    void change((s) => logSet(s, exId, setId, values));
+    void change((s) => {
+      const next = logSet(s, exId, setId, values);
+      return looks.has(setId) && lookFirst && !next.lookFirst ? { ...next, lookFirst } : next;
+    });
     // Newly logged (not an edit): haptic + rest timer.
     if (before && !isSetLogged(before)) {
       tap();
@@ -259,6 +267,7 @@ export function SessionScreen() {
             count={rounds.length}
             exerciseById={exerciseById}
             lastFor={(row) => lastResultForRow(row, data.sessions, session.id)}
+            looks={looks}
             drafts={drafts}
             onDraft={(setId, d) => setDrafts((prev) => ({ ...prev, [setId]: d }))}
             onLog={log}
@@ -294,6 +303,7 @@ export function SessionScreen() {
                 setSheet({ kind: 'guide', exId: item.id, setId });
               }}
               last={lastResultFor(item.exerciseId, data.sessions, session.id)}
+              looks={looks}
               drafts={drafts}
               onDraft={(setId, d) => setDrafts((prev) => ({ ...prev, [setId]: d }))}
               onLog={(setId, v) => log(item.id, setId, v)}
@@ -398,6 +408,18 @@ export function SessionScreen() {
             >
               Change today's target
             </button>
+            {hasLook(menuExercise) && lookFirst && (
+              <button
+                type="button"
+                onClick={() => {
+                  void change((s) => ({ ...s, lookFirst: otherLook(lookFirst) }));
+                  closeSheet();
+                }}
+                className="h-14 w-full rounded-2xl bg-surface-2 px-4 text-left font-medium active:bg-line"
+              >
+                Start with look {otherLook(lookFirst)} today
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSheet({ kind: 'swap', exId: menuItem.id })}

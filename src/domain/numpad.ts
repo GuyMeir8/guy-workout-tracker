@@ -29,6 +29,14 @@ export function applyPadKey(value: string, key: PadKey, fresh: boolean, opts: Pa
   return int.length >= maxDigits ? value : base + key;
 }
 
+/**
+ * True if `key` is at least the `digits`-th digit typed in the box, so the pad
+ * can move on by itself. A leading zero counts: "05" is two digits.
+ */
+export function fillsBox(value: string, key: PadKey, fresh: boolean, digits: number): boolean {
+  return key !== 'back' && key !== '.' && (fresh ? 0 : value.length) + 1 >= digits;
+}
+
 /** Maps a physical keyboard key to a pad key (or null). */
 export function padKeyFromKeyboard(key: string): PadKey | null {
   if (/^[0-9]$/.test(key)) return key as PadKey;

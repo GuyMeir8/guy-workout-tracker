@@ -1,7 +1,7 @@
 import { formatStep, isNegativesOnly, rowNegatives, type Round } from '../domain/rounds';
 import { formatResult, isSetLogged, type LastResult, type SetValues } from '../domain/session';
 import { isSkipped } from '../domain/superset';
-import type { Exercise, SessionExercise } from '../domain/types';
+import type { Exercise, Look, SessionExercise } from '../domain/types';
 import { SetRow, type Draft } from './ExerciseCard';
 import { CheckIcon, MoreIcon } from './icons';
 
@@ -11,6 +11,8 @@ interface RoundCardProps {
   count: number;
   exerciseById: ReadonlyMap<string, Exercise>;
   lastFor: (row: SessionExercise) => LastResult | null;
+  /** Dips: which way each set faces, by set id. */
+  looks: ReadonlyMap<string, Look>;
   drafts: Record<string, Draft>;
   onDraft: (setId: string, draft: Draft) => void;
   onLog: (exId: string, setId: string, values: SetValues) => void;
@@ -21,7 +23,7 @@ interface RoundCardProps {
 }
 
 /** One set of a workout whose sets are defined one by one: its exercises, in order. */
-export function RoundCard({ round, count, exerciseById, lastFor, drafts, ...on }: RoundCardProps) {
+export function RoundCard({ round, count, exerciseById, lastFor, looks, drafts, ...on }: RoundCardProps) {
   const skipped = (r: SessionExercise) => isSkipped(r, 0) && !r.sets.some(isSetLogged);
   const toDo = round.rows.filter((r) => !skipped(r));
   const complete = toDo.length > 0 && toDo.every((r) => r.sets.length > 0 && r.sets.every(isSetLogged));
@@ -71,6 +73,7 @@ export function RoundCard({ round, count, exerciseById, lastFor, drafts, ...on }
                     negTarget={neg ? (row.negatives?.[0] ?? 0) : null}
                     onGuide={neg ? () => on.onGuide(row.id, set.id) : undefined}
                     exercise={exercise}
+                    look={looks.get(set.id)}
                     draft={drafts[set.id]}
                     onDraft={(d) => on.onDraft(set.id, d)}
                     onLog={(v) => on.onLog(row.id, set.id, v)}

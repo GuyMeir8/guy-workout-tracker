@@ -93,6 +93,7 @@ export function RunCard({ session }: { session: Session }) {
             onCommit={commit}
             inputId="run-min"
             next="run-sec"
+            advanceAfter={2}
             className={inputClass}
           />
         </label>

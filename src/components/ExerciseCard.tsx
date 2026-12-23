@@ -1,9 +1,9 @@
-import { Play } from 'lucide-react';
+import { LogIn, LogOut, Play } from 'lucide-react';
 import { formatTarget } from '../domain/format';
 import { formatNegTarget, negativesOf, negTargetForSet } from '../domain/negatives';
 import { formatResult, isSetLogged, targetForSet, type LastResult, type SetValues } from '../domain/session';
 import { isSkipped, planIndex } from '../domain/superset';
-import type { Exercise, SessionExercise, SetEntry } from '../domain/types';
+import type { Exercise, Look, SessionExercise, SetEntry } from '../domain/types';
 import { Stepper } from './Stepper';
 import { CheckIcon, MoreIcon, TimerIcon } from './icons';
 
@@ -24,6 +24,8 @@ interface ExerciseCardProps {
   onMenu: () => void;
   /** Superset training: opens the guided set (reps, then negatives). */
   onGuide?: (setId: string) => void;
+  /** Dips: which way each set faces, by set id. */
+  looks?: ReadonlyMap<string, Look>;
   /** Superset training: e.g. "Superset · 1 of 2". */
   badge?: string;
 }
@@ -99,6 +101,7 @@ export function ExerciseCard(props: ExerciseCardProps) {
             negTarget={neg ? negTargetForSet(neg, planIndex(item, i)) : null}
             onGuide={props.onGuide && neg ? () => props.onGuide!(set.id) : undefined}
             exercise={exercise}
+            look={props.looks?.get(set.id)}
             draft={props.drafts[set.id]}
             onDraft={(d) => props.onDraft(set.id, d)}
             onLog={(v) => props.onLog(set.id, v)}
@@ -141,6 +144,8 @@ interface SetRowProps {
   negTarget: number | null;
   onGuide?: () => void;
   exercise: Exercise;
+  /** Dips: which way to face in this set. */
+  look?: Look;
   draft?: Draft;
   onDraft: (d: Draft) => void;
   onLog: (v: SetValues) => void;
@@ -148,7 +153,7 @@ interface SetRowProps {
   onTimer: () => void;
 }
 
-export function SetRow({ index, name = `set ${index + 1}`, set, target, negTarget, onGuide, exercise, draft, onDraft, onLog, onClear, onTimer }: SetRowProps) {
+export function SetRow({ index, name = `set ${index + 1}`, set, target, negTarget, onGuide, exercise, look, draft, onDraft, onLog, onClear, onTimer }: SetRowProps) {
   const logged = isSetLogged(set);
   const step = exercise.kind === 'hold' ? 5 : 1;
   const unit = exercise.kind === 'hold' ? 'seconds' : 'reps';
@@ -209,34 +214,48 @@ export function SetRow({ index, name = `set ${index + 1}`, set, target, negTarge
         )}
       </div>
 
-      {onGuide && !logged && (
-        <button
-          type="button"
-          aria-label={`Guide ${name}`}
-          onClick={onGuide}
-          className="grid h-11 w-11 place-items-center rounded-xl text-accent active:bg-surface-2"
-        >
-          <Play size={22} strokeWidth={2} />
-        </button>
-      )}
+      {/* With a look symbol, the guide or timer goes under it so the row still fits a phone. */}
+      <div className={look ? 'flex w-11 min-w-6 flex-col items-stretch gap-1' : 'contents'}>
+        {look && (
+          <span
+            role="img"
+            aria-label={look === 'in' ? 'Look in' : 'Look out'}
+            className={`grid justify-items-center gap-0.5 text-xs font-semibold ${look === 'in' ? 'text-accent' : 'text-fg'}`}
+          >
+            {look === 'in' ? <LogIn size={20} /> : <LogOut size={20} />}
+            {look === 'in' ? 'In' : 'Out'}
+          </span>
+        )}
 
-      {exercise.kind === 'hold' && (
-        <button
-          type="button"
-          aria-label={`Timer for ${name}`}
-          onClick={onTimer}
-          className="grid h-11 w-11 place-items-center rounded-xl text-muted active:bg-surface-2"
-        >
-          <TimerIcon />
-        </button>
-      )}
+        {onGuide && !logged && (
+          <button
+            type="button"
+            aria-label={`Guide ${name}`}
+            onClick={onGuide}
+            className="grid h-11 w-11 max-w-full place-items-center rounded-xl text-accent active:bg-surface-2"
+          >
+            <Play size={22} strokeWidth={2} />
+          </button>
+        )}
+
+        {exercise.kind === 'hold' && (
+          <button
+            type="button"
+            aria-label={`Timer for ${name}`}
+            onClick={onTimer}
+            className="grid h-11 w-11 max-w-full place-items-center rounded-xl text-muted active:bg-surface-2"
+          >
+            <TimerIcon />
+          </button>
+        )}
+      </div>
 
       <button
         type="button"
         aria-label={logged ? `Undo ${name}` : `Log ${name}`}
         aria-pressed={logged}
         onClick={() => (logged ? onClear() : onLog(current))}
-        className={`grid h-12 w-14 shrink-0 place-items-center self-stretch rounded-xl transition-all active:scale-95 ${
+        className={`grid h-12 w-14 ${negs === null ? 'shrink-0' : 'min-w-10'} place-items-center self-stretch rounded-xl transition-all active:scale-95 ${
           logged ? 'bg-accent text-accent-fg' : 'border border-edge text-muted'
         }`}
       >

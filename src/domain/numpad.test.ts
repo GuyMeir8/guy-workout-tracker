@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPadKey, padKeyFromKeyboard } from './numpad';
+import { applyPadKey, fillsBox, padKeyFromKeyboard } from './numpad';
 
 describe('number pad', () => {
   it('types digits and deletes', () => {
@@ -24,6 +24,15 @@ describe('number pad', () => {
 
   it('limits the number of digits', () => {
     expect(applyPadKey('59', '1', false, { maxDigits: 2 })).toBe('59');
+  });
+
+  it('knows when two digits have been typed', () => {
+    expect(fillsBox('', '2', false, 2)).toBe(false);
+    expect(fillsBox('2', '8', false, 2)).toBe(true);
+    expect(fillsBox('0', '5', false, 2)).toBe(true);
+    expect(fillsBox('28', '3', true, 2)).toBe(false);
+    expect(fillsBox('10', '5', false, 2)).toBe(true);
+    expect(fillsBox('28', 'back', false, 2)).toBe(false);
   });
 
   it('reads the computer keyboard', () => {

@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, Delete } from 'lucide-react';
-import { applyPadKey, padKeyFromKeyboard, type PadKey, type PadOptions } from '../domain/numpad';
+import { applyPadKey, fillsBox, padKeyFromKeyboard, type PadKey, type PadOptions } from '../domain/numpad';
 
 /*
  * Number boxes with the app's own number pad instead of the phone keyboard
@@ -39,6 +39,8 @@ export interface NumberInputProps extends PadOptions {
   autoFocus?: boolean;
   /** Id (from `inputId`) of the box the pad's Next key moves to; without it the key says Done. */
   next?: string;
+  /** Moves on to `next` by itself once this many digits are typed. */
+  advanceAfter?: number;
   /** Stable id other boxes can point `next` at. */
   inputId?: string;
   /** Called when the pad closes or moves on from this box. */
@@ -55,6 +57,7 @@ export function NumberInput({
   placeholder = '0',
   autoFocus,
   next,
+  advanceAfter,
   inputId,
   onCommit,
   onDone,
@@ -69,8 +72,8 @@ export function NumberInput({
   const ref = useRef<HTMLButtonElement>(null);
 
   // Latest props for the key handlers.
-  const latest = useRef({ value, onChange, onCommit, onDone, next, pad, fresh });
-  latest.current = { value, onChange, onCommit, onDone, next, pad, fresh };
+  const latest = useRef({ value, onChange, onCommit, onDone, next, advanceAfter, pad, fresh });
+  latest.current = { value, onChange, onCommit, onDone, next, advanceAfter, pad, fresh };
 
   useEffect(() => {
     if (autoFocus) setActive(id);
@@ -97,12 +100,14 @@ export function NumberInput({
   const press = (key: PadKey) => {
     const l = latest.current;
     navigator.vibrate?.(8);
+    const advance = !!l.next && !!l.advanceAfter && fillsBox(l.value, key, l.fresh, l.advanceAfter);
     const v = applyPadKey(l.value, key, l.fresh, l.pad);
     // Update the copy now too, so fast typing (before the next render) builds on it.
     l.value = v;
     l.fresh = false;
     l.onChange(v);
     setFresh(false);
+    if (advance) setActive(l.next!);
   };
   const action = () => {
     const l = latest.current;
@@ -144,7 +149,8 @@ export function NumberInput({
         role="textbox"
         aria-label={label}
         data-number-input=""
-        onClick={() => setActive(id)}
+        // Tapping the open box again keeps its number, to add digits (e.g. 10 → 105 minutes).
+        onClick={() => (isActive ? setFresh(false) : setActive(id))}
         className={`flex items-center overflow-hidden tabular-nums ${isActive ? '!border-accent' : ''} ${className}`}
       >
         <span className={`whitespace-nowrap ${value ? '' : 'text-muted'} ${isActive && fresh && value ? 'rounded bg-accent/30' : ''}`}>

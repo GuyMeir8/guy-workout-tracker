@@ -274,6 +274,7 @@ export function ActivityScreen() {
                 label="Minutes"
                 inputId="activity-min"
                 next={showSec ? "activity-sec" : undefined}
+                advanceAfter={draft.typeId === "run" ? 2 : undefined}
                 autoFocus={isNew}
                 maxDigits={3}
                 value={draft.min}
