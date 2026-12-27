@@ -1,4 +1,4 @@
-import { formatStep, isNegativesOnly, rowNegatives, type Round } from '../domain/rounds';
+import { isNegativesOnly, rowNegatives, type Round } from '../domain/rounds';
 import { formatResult, isSetLogged, type LastResult, type SetValues } from '../domain/session';
 import { isSkipped } from '../domain/superset';
 import type { Exercise, Look, SessionExercise } from '../domain/types';
@@ -35,7 +35,7 @@ export function RoundCard({ round, count, exerciseById, lastFor, looks, drafts, 
         {complete && <CheckIcon width={18} height={18} className="shrink-0 text-accent" />}
       </h3>
       <ol className="mt-2 divide-y divide-line">
-        {round.rows.map((row, i) => {
+        {round.rows.map((row) => {
           const exercise = exerciseById.get(row.exerciseId);
           if (!exercise) return null;
           const last = lastFor(row);
@@ -46,11 +46,13 @@ export function RoundCard({ round, count, exerciseById, lastFor, looks, drafts, 
               <div className="mb-2 flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{exercise.name}</p>
-                  <p className="text-sm text-muted tabular-nums">
-                    <span className="text-fg">{skipped(row) ? 'Skip in this set' : formatStep(exercise, row)}</span>
-                    {last && ` · last ${formatResult(last.sets, exercise.unilateral)}`}
-                    {last && exercise.kind === 'hold' && ' s'}
-                  </p>
+                  {(skipped(row) || last) && (
+                    <p className="text-sm text-muted tabular-nums">
+                      {skipped(row) && <span className="text-fg">Skip in this set</span>}
+                      {skipped(row) && last && ' · '}
+                      {last && `Last ${formatResult(last.sets, exercise.unilateral)}${exercise.kind === 'hold' ? ' s' : ''}`}
+                    </p>
+                  )}
                   {row.notes && <p className="mt-1 text-sm text-muted italic">“{row.notes}”</p>}
                 </div>
                 <button
@@ -66,7 +68,6 @@ export function RoundCard({ round, count, exerciseById, lastFor, looks, drafts, 
                 {row.sets.slice(0, 1).map((set) => (
                   <SetRow
                     key={set.id}
-                    index={i}
                     name={spoken}
                     set={set}
                     target={row.target[0] ?? 0}

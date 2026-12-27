@@ -96,6 +96,7 @@ export function ExerciseCard(props: ExerciseCardProps) {
           <SetRow
             key={set.id}
             index={i}
+            name={`set ${i + 1}`}
             set={set}
             target={targetForSet(item.target, planIndex(item, i))}
             negTarget={neg ? negTargetForSet(neg, planIndex(item, i)) : null}
@@ -134,10 +135,10 @@ export function ExerciseCard(props: ExerciseCardProps) {
 }
 
 interface SetRowProps {
-  /** Position shown in front, from 0. */
-  index: number;
+  /** Set number shown in front, from 0; left out inside a set defined on its own. */
+  index?: number;
   /** Spoken name, e.g. "set 2". */
-  name?: string;
+  name: string;
   set: SetEntry;
   target: number;
   /** Negatives target for this set, or null for exercises without negatives. */
@@ -153,7 +154,7 @@ interface SetRowProps {
   onTimer: () => void;
 }
 
-export function SetRow({ index, name = `set ${index + 1}`, set, target, negTarget, onGuide, exercise, look, draft, onDraft, onLog, onClear, onTimer }: SetRowProps) {
+export function SetRow({ index, name, set, target, negTarget, onGuide, exercise, look, draft, onDraft, onLog, onClear, onTimer }: SetRowProps) {
   const logged = isSetLogged(set);
   const step = exercise.kind === 'hold' ? 5 : 1;
   const unit = exercise.kind === 'hold' ? 'seconds' : 'reps';
@@ -186,9 +187,11 @@ export function SetRow({ index, name = `set ${index + 1}`, set, target, negTarge
         logged ? 'bg-accent-soft' : 'border border-edge bg-bg/40'
       }`}
     >
-      <span className={`w-4 text-sm font-semibold tabular-nums ${logged ? 'text-accent' : 'text-muted'}`}>
-        {index + 1}
-      </span>
+      {index !== undefined && (
+        <span className={`w-4 text-sm font-semibold tabular-nums ${logged ? 'text-accent' : 'text-muted'}`}>
+          {index + 1}
+        </span>
+      )}
 
       <div className="flex flex-1 flex-col gap-1.5">
         {exercise.unilateral ? (
