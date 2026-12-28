@@ -17,6 +17,15 @@
   /* Chart series (validated together for colour-blind separation). */
   --chart-workout: #10b981;
   --chart-activity: #3b82f6;
+  /* One colour per exercise on the end-of-workout graph; keep the order (colour-blind separation). */
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
+  --series-4: #d28e05;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
   /* In-app number pad, styled like a phone keyboard. */
   --pad-bg: #1c1c22;
   --pad-key: #33333d;
@@ -39,6 +48,14 @@
   --accent-soft: rgb(5 150 105 / 0.1);
   --chart-workout: #059669;
   --chart-activity: #3b82f6;
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
   --pad-bg: #dcdce2;
   --pad-key: #ffffff;
   --pad-key-down: #c9c9d1;

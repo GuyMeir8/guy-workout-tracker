@@ -6,6 +6,7 @@ import { discardSession, updateSession } from '../db/sessions';
 import {
   addExercise,
   addSet,
+  allSetsDone,
   clearSet,
   defaultTargetFor,
   finishSession,
@@ -153,6 +154,8 @@ export function SessionScreen() {
     // Newly logged (not an edit): haptic + rest timer.
     if (before && !isSetLogged(before)) {
       tap();
+      // Nothing to rest for after the last set: only stretches are left.
+      if (allSetsDone(logSet(session, exId, setId, values))) return setRest(null);
       const setIndex = session.exercises.find((e) => e.id === exId)!.sets.findIndex((s) => s.id === setId);
       // Superset: a short rest, then the next exercise of the superset; the full rest comes after the last one.
       const next = nextInSuperset(session, exId, setIndex);

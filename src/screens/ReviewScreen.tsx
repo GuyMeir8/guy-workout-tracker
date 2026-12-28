@@ -14,6 +14,8 @@ import { StepEditor } from '../components/StepEditor';
 import { TargetEditor } from '../components/TargetEditor';
 import { NegTargetEditor } from '../components/NegTargetEditor';
 import { formatNegTarget, negativesOf } from '../domain/negatives';
+import { MAX_LINES, TrendChart } from '../components/TrendChart';
+import { workoutTrends, type TrendLine } from '../domain/trends';
 import { CheckIcon } from '../components/icons';
 
 const OUTCOME: Record<ReviewOutcome, { label: string; className: string }> = {
@@ -146,6 +148,20 @@ function ReviewCard({
   );
 }
 
+/** Reps (and seconds) per workout for every exercise, to spot a plateau before choosing the next targets. */
+function TrendCard({ dates, lines, unit }: { dates: string[]; lines: TrendLine[]; unit: string }) {
+  return (
+    <section className="rounded-3xl bg-surface p-4">
+      <h3 className="mb-3 font-semibold">{unit === 'reps' ? 'Reps' : 'Seconds'} per workout</h3>
+      {dates.length > 1 ? (
+        <TrendChart dates={dates} lines={lines} unit={unit} />
+      ) : (
+        <p className="text-sm text-muted">The graph starts after your second time doing this workout.</p>
+      )}
+    </section>
+  );
+}
+
 /** Shown after "Finish workout": results, and the targets for next time. */
 export function ReviewScreen() {
   const { id = '' } = useParams();
@@ -169,6 +185,14 @@ export function ReviewScreen() {
     if (!data?.session) return [];
     return buildReview(data.session, data.template, new Map(data.exercises.map((e) => [e.id, e])));
   }, [data]);
+
+  const trends = useMemo(
+    () =>
+      data?.session
+        ? workoutTrends(data.session, data.template, data.sessions, new Map(data.exercises.map((e) => [e.id, e])))
+        : null,
+    [data],
+  );
 
   if (data === undefined) return null;
   const { session, template } = data;
@@ -231,6 +255,20 @@ export function ReviewScreen() {
       )}
 
       <div className="mt-4 space-y-3">
+        {trends &&
+          (['reps', 'seconds'] as const).flatMap((unit) => {
+            // Until there is a graph, one card says so.
+            if (trends.dates.length < 2 && unit === 'seconds' && trends.reps.length) return [];
+            const lines = trends[unit];
+            return Array.from({ length: Math.ceil(lines.length / MAX_LINES) }, (_, i) => (
+              <TrendCard
+                key={`${unit}-${i}`}
+                unit={unit}
+                dates={trends.dates}
+                lines={lines.slice(i * MAX_LINES, (i + 1) * MAX_LINES)}
+              />
+            )).slice(0, trends.dates.length < 2 ? 1 : undefined);
+          })}
         {review.map((r) => (
           <ReviewCard
             key={r.item.id}

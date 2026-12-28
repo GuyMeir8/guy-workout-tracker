@@ -6,6 +6,7 @@
 import { newId, nowIso } from './ids';
 import { fitNegatives, formatNegResult, negativesOf } from './negatives';
 import { canHaveNegatives, isNegativesOnly, tidyRounds } from './rounds';
+import { isSkipped } from './superset';
 import type {
   DateKey,
   Exercise,
@@ -31,6 +32,11 @@ const emptySet = (): SetEntry => ({ id: newId() });
 
 export function isSetLogged(s: SetEntry): boolean {
   return typeof s.value === 'number' || typeof s.left === 'number' || typeof s.right === 'number';
+}
+
+/** True once every set is logged, leaving out those the plan skips (0): only stretches can be left. */
+export function allSetsDone(s: Session): boolean {
+  return s.exercises.every((e) => e.sets.every((set, i) => isSetLogged(set) || isSkipped(e, i)));
 }
 
 /** Target for set `index`; extra sets beyond the plan reuse the last value. */
