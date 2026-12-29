@@ -143,6 +143,9 @@ export interface SessionExercise {
   round?: number;
 }
 
+/** The side of a per-side exercise. */
+export type Side = 'left' | 'right';
+
 /** Dips: facing into the bedroom, or out to the hallway. */
 export type Look = 'in' | 'out';
 
@@ -154,7 +157,7 @@ export interface Session extends Entity {
   status: SessionStatus;
   startedAt: Timestamp;
   finishedAt?: Timestamp | null;
-  /** Warm-up item ids that were ticked off. */
+  /** Warm-up item ids that were ticked off. Half done per side: `<id>:left` or `<id>:right`. */
   warmupDone: ID[];
   exercises: SessionExercise[];
   notes?: string;

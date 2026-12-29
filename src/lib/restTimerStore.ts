@@ -9,6 +9,8 @@ export interface StoredRest {
   endsAt: number;
   total: number;
   next?: string;
+  /** A short pause to change sides instead of a rest. */
+  switching?: boolean;
 }
 
 const REST_KEY = 'guy.restTimer.v1';

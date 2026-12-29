@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Timer } from 'lucide-react';
-import type { ID, WarmupItem } from '../domain/types';
+import { isWarmupSideDone } from '../domain/session';
+import type { ID, Side, WarmupItem } from '../domain/types';
 import { parseWarmupAmount } from '../domain/warmup';
 import { CheckIcon, ChevronIcon } from './icons';
 
@@ -9,12 +10,14 @@ interface WarmupCardProps {
   items: WarmupItem[];
   doneIds: ID[];
   onToggle: (id: ID) => void;
+  /** Ticks one side of an item in reps per side. */
+  onToggleSide: (id: ID, side: Side) => void;
   /** Opens the timer (items in seconds only). */
   onTimer: (id: ID) => void;
 }
 
 /** A checklist on the workout screen (warm-up or stretches). Folds up once everything is done. */
-export function WarmupCard({ title, items, doneIds, onToggle, onTimer }: WarmupCardProps) {
+export function WarmupCard({ title, items, doneIds, onToggle, onToggleSide, onTimer }: WarmupCardProps) {
   const [open, setOpen] = useState<boolean | null>(null);
   if (items.length === 0) return null;
   const doneCount = items.filter((w) => doneIds.includes(w.id)).length;
@@ -81,6 +84,35 @@ export function WarmupCard({ title, items, doneIds, onToggle, onTimer }: WarmupC
                       {w.detail}
                     </span>
                   </button>
+                </li>
+              );
+            // Reps per side: a box for each side.
+            if (amount.perSide)
+              return (
+                <li key={w.id} className="flex min-h-12 items-center gap-1 pr-2">
+                  {(['left', 'right'] as const).map((side) => {
+                    const on = isWarmupSideDone(doneIds, w.id, side);
+                    return (
+                      <button
+                        key={side}
+                        type="button"
+                        aria-pressed={on}
+                        aria-label={`${w.label} ${side} done`}
+                        onClick={() => onToggleSide(w.id, side)}
+                        className="grid min-h-12 w-11 shrink-0 place-items-center rounded-2xl active:bg-surface-2"
+                      >
+                        <span
+                          className={`grid h-8 w-8 place-items-center rounded-lg border text-sm font-semibold transition-colors ${
+                            on ? 'border-accent bg-accent text-accent-fg' : 'border-edge text-muted'
+                          }`}
+                        >
+                          {on ? <CheckIcon width={16} height={16} /> : side === 'left' ? 'L' : 'R'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  <span className="flex min-w-0 flex-1 pl-1">{label}</span>
+                  <span className="shrink-0 text-sm text-muted">{w.detail}</span>
                 </li>
               );
             return (

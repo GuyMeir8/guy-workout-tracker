@@ -15,6 +15,7 @@ import type {
   Session,
   SessionExercise,
   SetEntry,
+  Side,
   Timestamp,
   WorkoutTemplate,
 } from './types';
@@ -25,8 +26,10 @@ export const PLACEHOLDER_TARGET: Record<ExerciseKind, number[]> = {
   hold: [20, 20, 20],
 };
 
-/** Values logged for one set: one number, or one per side. */
-export type SetValues = { value: number; negatives?: number } | { left: number; right: number };
+/** Values logged for one set: one number, or one per side. A side left out keeps what it had. */
+export type SetValues = { value: number; negatives?: number } | { left?: number; right?: number };
+
+export const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left');
 
 const emptySet = (): SetEntry => ({ id: newId() });
 
@@ -34,9 +37,19 @@ export function isSetLogged(s: SetEntry): boolean {
   return typeof s.value === 'number' || typeof s.left === 'number' || typeof s.right === 'number';
 }
 
-/** True once every set is logged, leaving out those the plan skips (0): only stretches can be left. */
+/** Per side: the side already logged while the other one still has to be done, else null. */
+export function halfDoneSide(s: SetEntry): Side | null {
+  const left = typeof s.left === 'number';
+  const right = typeof s.right === 'number';
+  return left === right ? null : left ? 'left' : 'right';
+}
+
+/** Logged, and for per-side exercises on both sides. */
+export const isSetDone = (s: SetEntry): boolean => isSetLogged(s) && !halfDoneSide(s);
+
+/** True once every set is done, leaving out those the plan skips (0): only stretches can be left. */
 export function allSetsDone(s: Session): boolean {
-  return s.exercises.every((e) => e.sets.every((set, i) => isSetLogged(set) || isSkipped(e, i)));
+  return s.exercises.every((e) => e.sets.every((set, i) => isSetDone(set) || isSkipped(e, i)));
 }
 
 /** Target for set `index`; extra sets beyond the plan reuse the last value. */
@@ -99,17 +112,26 @@ function mapSet(s: Session, exId: ID, setId: ID, fn: (set: SetEntry) => SetEntry
 }
 
 export function logSet(s: Session, exId: ID, setId: ID, values: SetValues): Session {
-  return mapSet(s, exId, setId, (set) =>
-    'value' in values
-      ? typeof values.negatives === 'number'
+  return mapSet(s, exId, setId, (set) => {
+    if ('value' in values)
+      return typeof values.negatives === 'number'
         ? { id: set.id, value: values.value, negatives: values.negatives }
-        : { id: set.id, value: values.value }
-      : { id: set.id, left: values.left, right: values.right },
-  );
+        : { id: set.id, value: values.value };
+    const next: SetEntry = { id: set.id };
+    const left = values.left ?? set.left;
+    const right = values.right ?? set.right;
+    if (typeof left === 'number') next.left = left;
+    if (typeof right === 'number') next.right = right;
+    return next;
+  });
 }
 
-export function clearSet(s: Session, exId: ID, setId: ID): Session {
-  return mapSet(s, exId, setId, (set) => ({ id: set.id }));
+/** Undoes a set, or only one side of it. */
+export function clearSet(s: Session, exId: ID, setId: ID, side?: Side): Session {
+  return mapSet(s, exId, setId, (set) => {
+    const kept = side && set[otherSide(side)];
+    return side && typeof kept === 'number' ? { id: set.id, [otherSide(side)]: kept } : { id: set.id };
+  });
 }
 
 export function addSet(s: Session, exId: ID): Session {
@@ -181,6 +203,23 @@ export function toggleWarmup(s: Session, itemId: ID): Session {
     ? s.warmupDone.filter((id) => id !== itemId)
     : [...s.warmupDone, itemId];
   return { ...s, warmupDone: done };
+}
+
+const sideKey = (itemId: ID, side: Side) => `${itemId}:${side}`;
+
+export const isWarmupSideDone = (doneIds: readonly ID[], itemId: ID, side: Side): boolean =>
+  doneIds.includes(itemId) || doneIds.includes(sideKey(itemId, side));
+
+/** Ticks one side of a warm-up item on or off; with both sides on, the item itself is done. */
+export function toggleWarmupSide(s: Session, itemId: ID, side: Side): Session {
+  const other = otherSide(side);
+  const on = !isWarmupSideDone(s.warmupDone, itemId, side);
+  const otherOn = isWarmupSideDone(s.warmupDone, itemId, other);
+  const rest = s.warmupDone.filter((id) => id !== itemId && id !== sideKey(itemId, side) && id !== sideKey(itemId, other));
+  if (on && otherOn) rest.push(itemId);
+  else if (on) rest.push(sideKey(itemId, side));
+  else if (otherOn) rest.push(sideKey(itemId, other));
+  return { ...s, warmupDone: rest };
 }
 
 export function setExerciseNotes(s: Session, exId: ID, notes: string): Session {

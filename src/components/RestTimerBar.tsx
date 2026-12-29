@@ -23,6 +23,8 @@ interface RestTimerBarProps {
   onDismiss: () => void;
   /** Superset training: the exercise that comes next, shown with the time. */
   next?: string;
+  /** A short pause to change sides instead of a rest. */
+  switching?: boolean;
   /**
    * The pop-out stays open when you come back to the app,
    * and after a refresh it reopens on your next tap.
@@ -38,8 +40,10 @@ const WARN_SEC = 10;
  * While you're in another app it shows as a phone notification and still
  * beeps at zero.
  */
-export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss, next, keepPopOut = false }: RestTimerBarProps) {
+export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss, next, switching = false, keepPopOut = false }: RestTimerBarProps) {
   const now = useNow(250);
+  const title = switching ? 'Switch sides' : 'Rest';
+  const doneTitle = switching ? 'Switch done' : 'Rest done';
   const remaining = (endsAt - now) / 1000;
   const done = remaining <= 0;
   const alarmedFor = useRef<number | null>(null);
@@ -54,7 +58,7 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss, next, keep
     // Two short beeps 10 seconds before the end (if the rest is longer than that).
     if (endsAt - Date.now() > WARN_SEC * 1000) cancels.push(scheduleCue('warning', endsAt - WARN_SEC * 1000));
     setBackgroundTimer({
-      label: 'Rest',
+      label: title,
       endsAt,
       doneTitle: next ? `Go – ${next}` : 'Rest done – go!',
       doneBody: next ? `Time for ${next}.` : 'Time for your next set.',
@@ -64,15 +68,15 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss, next, keep
       cancels.forEach((c) => c());
       setBackgroundTimer(null);
     };
-  }, [endsAt, next]);
+  }, [endsAt, next, title]);
 
   // Floating window over other apps (picture-in-picture), opened with the pop-out button.
   const frameFor = useRef<() => PipFrame>(() => ({ label: 'Rest', text: '', progress: 0, done: false }));
   frameFor.current = () => {
     const left = (endsAt - Date.now()) / 1000;
     return left <= 0
-      ? { label: 'Rest done', text: 'Go!', progress: 1, done: true }
-      : { label: 'Rest', text: formatClock(left), progress: 1 - left / Math.max(1, totalSec), done: false };
+      ? { label: doneTitle, text: 'Go!', progress: 1, done: true }
+      : { label: title, text: formatClock(left), progress: 1 - left / Math.max(1, totalSec), done: false };
   };
   const [popped, setPopped] = useState(false);
   const popOut = async () => {
@@ -170,7 +174,7 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss, next, keep
         <div className="relative flex h-16 items-center gap-2 pr-2 pl-4">
           <div className="flex-1">
             <div className="truncate text-xs text-muted">
-              {done ? 'Rest done' : 'Rest'}
+              {done ? doneTitle : title}
               {next ? ` · next: ${next}` : ''}
               {reopenOnTap && !done ? ' · tap to pop out again' : ''}
             </div>
@@ -178,7 +182,7 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss, next, keep
               {done ? 'Go!' : formatClock(remaining)}
             </div>
           </div>
-          {!done && (
+          {!done && !switching && (
             <>
               <button type="button" onClick={() => onAdjust(-15)} className="h-12 w-14 rounded-xl text-sm font-medium text-muted active:bg-line">
                 −15
@@ -188,7 +192,7 @@ export function RestTimerBar({ endsAt, totalSec, onAdjust, onDismiss, next, keep
               </button>
             </>
           )}
-          {!done && pipSupported() && (
+          {!done && !switching && pipSupported() && (
             <button
               type="button"
               aria-label="Pop out timer (floats over other apps)"

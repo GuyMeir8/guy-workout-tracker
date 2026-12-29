@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   addExercise,
   addSet,
+  allSetsDone,
+  halfDoneSide,
+  isSetDone,
+  toggleWarmupSide,
   clearSet,
   createSession,
   defaultTargetFor,
@@ -71,6 +75,25 @@ describe('logging sets', () => {
     expect(set.value).toBeUndefined();
   });
 
+  it('logs and undoes one side at a time', () => {
+    let s = startB();
+    const plank = s.exercises.find((e) => e.exerciseId === byName('Side plank').id)!;
+    s = { ...s, exercises: [{ ...plank, target: [20], sets: [plank.sets[0]] }] };
+    const set = () => s.exercises[0].sets[0];
+    s = logSet(s, plank.id, set().id, { left: 25 });
+    expect(set()).toEqual({ id: set().id, left: 25 });
+    expect(halfDoneSide(set())).toBe('left');
+    expect(isSetDone(set())).toBe(false);
+    expect(allSetsDone(s)).toBe(false);
+    s = logSet(s, plank.id, set().id, { right: 20 });
+    expect(set()).toEqual({ id: set().id, left: 25, right: 20 });
+    expect(allSetsDone(s)).toBe(true);
+    s = clearSet(s, plank.id, set().id, 'left');
+    expect(set()).toEqual({ id: set().id, right: 20 });
+    s = clearSet(s, plank.id, set().id, 'right');
+    expect(set()).toEqual({ id: set().id });
+  });
+
   it('does not change the original session', () => {
     const s = startB();
     logSet(s, s.exercises[0].id, s.exercises[0].sets[0].id, { value: 5 });
@@ -136,6 +159,16 @@ describe('other session changes', () => {
     expect(s.warmupDone).toEqual([item]);
     s = toggleWarmup(s, item);
     expect(s.warmupDone).toEqual([]);
+  });
+
+  it('ticks warm-up items one side at a time', () => {
+    let s = toggleWarmupSide(startB(), 'calf', 'left');
+    expect(s.warmupDone).toEqual(['calf:left']);
+    s = toggleWarmupSide(s, 'calf', 'right');
+    expect(s.warmupDone).toEqual(['calf']);
+    s = toggleWarmupSide(s, 'calf', 'left');
+    expect(s.warmupDone).toEqual(['calf:right']);
+    expect(toggleWarmupSide(s, 'calf', 'right').warmupDone).toEqual([]);
   });
 
   it('finishes a session', () => {

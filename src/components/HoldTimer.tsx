@@ -3,10 +3,13 @@ import { scheduleCue, vibrateCue } from '../lib/feedback';
 import { setBackgroundTimer } from '../lib/backgroundTimer';
 import { useNow } from '../hooks/useNow';
 import type { SetValues } from '../domain/session';
+import type { Side } from '../domain/types';
 
 interface HoldTimerProps {
   target: number;
   unilateral: boolean;
+  /** Per side: time only this side (the other one is already logged). */
+  only?: Side;
   onDone: (values: SetValues) => void;
   onCancel: () => void;
 }
@@ -23,7 +26,7 @@ const WARNING_AT = 10;
  * you can hold longer. Stop logs the total seconds held. For per-side
  * exercises it runs left, then right.
  */
-export function HoldTimer({ target, unilateral, onDone, onCancel }: HoldTimerProps) {
+export function HoldTimer({ target, unilateral, only, onDone, onCancel }: HoldTimerProps) {
   const [phase, setPhase] = useState<Phase>('ready');
   const [startAt, setStartAt] = useState(0);
   const [leftResult, setLeftResult] = useState<number | null>(null);
@@ -39,7 +42,7 @@ export function HoldTimer({ target, unilateral, onDone, onCancel }: HoldTimerPro
   };
   useEffect(() => clearQueued, []);
 
-  const side = unilateral ? (leftResult === null ? 'Left' : 'Right') : null;
+  const side = unilateral ? ((only ?? (leftResult === null ? 'left' : 'right')) === 'left' ? 'Left' : 'Right') : null;
   const msFromStart = now - startAt;
   const elapsed = phase === 'running' ? Math.max(0, msFromStart / 1000) : 0;
   const remaining = target - elapsed;
@@ -88,7 +91,9 @@ export function HoldTimer({ target, unilateral, onDone, onCancel }: HoldTimerPro
   const stop = () => {
     clearQueued();
     const seconds = Math.floor(elapsed);
-    if (unilateral && leftResult === null) {
+    if (unilateral && only) {
+      onDone(only === 'left' ? { left: seconds } : { right: seconds });
+    } else if (unilateral && leftResult === null) {
       setLeftResult(seconds);
       setPhase('ready');
     } else if (unilateral) {

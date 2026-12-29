@@ -10,7 +10,11 @@ import {
   clearSet,
   defaultTargetFor,
   finishSession,
+  halfDoneSide,
+  isSetDone,
   isSetLogged,
+  isWarmupSideDone,
+  otherSide,
   defaultNegativesFor,
   lastResultFor,
   lastResultForRow,
@@ -23,9 +27,10 @@ import {
   swapInRound,
   targetForSet,
   toggleWarmup,
+  toggleWarmupSide,
   type SetValues,
 } from '../domain/session';
-import type { Exercise, Session, WarmupItem } from '../domain/types';
+import type { Exercise, Session, Side, WarmupItem } from '../domain/types';
 import { ExerciseCard, type Draft } from '../components/ExerciseCard';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { HoldTimer } from '../components/HoldTimer';
@@ -42,7 +47,7 @@ import { RoundCard } from '../components/RoundCard';
 import { StepEditor } from '../components/StepEditor';
 import { WarmupCard } from '../components/WarmupCard';
 import { WarmupTimer } from '../components/WarmupTimer';
-import { parseWarmupAmount } from '../domain/warmup';
+import { parseWarmupAmount, WARMUP_SWITCH_SEC } from '../domain/warmup';
 import { Sheet } from '../components/Sheet';
 import { BackIcon, MoreIcon } from '../components/icons';
 import { formatClock, useNow } from '../hooks/useNow';
@@ -88,9 +93,9 @@ export function SessionScreen() {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [sheet, setSheet] = useState<SheetState>(null);
   // A rest saved before a refresh.
-  const [rest, setRest] = useState<{ endsAt: number; total: number; next?: string } | null>(() => {
+  const [rest, setRest] = useState<{ endsAt: number; total: number; next?: string; switching?: boolean } | null>(() => {
     const saved = loadRest(id);
-    return saved ? { endsAt: saved.endsAt, total: saved.total, next: saved.next } : null;
+    return saved ? { endsAt: saved.endsAt, total: saved.total, next: saved.next, switching: saved.switching } : null;
   });
   const now = useNow(1000);
 
@@ -144,6 +149,15 @@ export function SessionScreen() {
   const lookFirst = firstLook(session, data.sessions, exerciseById);
   const looks = looksBySet(session, lookFirst, exerciseById);
 
+  // Per side: a few seconds to change sides, always (it isn't a rest).
+  const startSwitch = (next: Side) =>
+    setRest({ endsAt: Date.now() + WARMUP_SWITCH_SEC * 1000, total: WARMUP_SWITCH_SEC, next: `${next} side`, switching: true });
+  const stopSwitch = () => setRest((r) => (r?.switching ? null : r));
+  const clear = (exId: string, setId: string, side?: Side) => {
+    stopSwitch();
+    void change((s) => clearSet(s, exId, setId, side));
+  };
+
   const log = (exId: string, setId: string, values: SetValues) => {
     unlockAudio();
     const before = session.exercises.find((e) => e.id === exId)?.sets.find((s) => s.id === setId);
@@ -151,11 +165,20 @@ export function SessionScreen() {
       const next = logSet(s, exId, setId, values);
       return looks.has(setId) && lookFirst && !next.lookFirst ? { ...next, lookFirst } : next;
     });
-    // Newly logged (not an edit): haptic + rest timer.
-    if (before && !isSetLogged(before)) {
+    const after = logSet(session, exId, setId, values);
+    const logged = after.exercises.find((e) => e.id === exId)?.sets.find((s) => s.id === setId);
+    if (!before || !logged) return;
+    // First side of a per-side set: time to change sides.
+    const half = halfDoneSide(logged);
+    if (half && !isSetLogged(before)) {
+      tap();
+      return startSwitch(otherSide(half));
+    }
+    // Newly done (not an edit): haptic + rest timer.
+    if (!isSetDone(before) && isSetDone(logged)) {
       tap();
       // Nothing to rest for after the last set: only stretches are left.
-      if (allSetsDone(logSet(session, exId, setId, values))) return setRest(null);
+      if (allSetsDone(after)) return setRest(null);
       const setIndex = session.exercises.find((e) => e.id === exId)!.sets.findIndex((s) => s.id === setId);
       // Superset: a short rest, then the next exercise of the superset; the full rest comes after the last one.
       const next = nextInSuperset(session, exId, setIndex);
@@ -166,6 +189,7 @@ export function SessionScreen() {
       const sec = next ? supersetRestOf(data.settings) : restSec;
       if (autoRest && sec > 0) setRest({ endsAt: Date.now() + sec * 1000, total: sec, next: nextName });
       else if (next) setRest(null);
+      else stopSwitch();
     }
   };
 
@@ -186,6 +210,8 @@ export function SessionScreen() {
   const menuExercise = menuItem ? exerciseById.get(menuItem.exerciseId) : undefined;
   const timerSet =
     sheet?.kind === 'timer' || sheet?.kind === 'guide' ? (menuItem?.sets.findIndex((s) => s.id === sheet.setId) ?? -1) : -1;
+  // One side already ticked off: the hold timer only runs the other one.
+  const timerHalf = menuItem?.sets[timerSet] ? halfDoneSide(menuItem.sets[timerSet]) : null;
   // In a set defined on its own, the title says which set: "Set 2 · Pull-ups".
   const inRound = menuItem?.round;
   const timerTitle = !menuExercise
@@ -213,6 +239,13 @@ export function SessionScreen() {
       onToggle={(itemId) => {
         unlockAudio();
         void change((s) => toggleWarmup(s, itemId));
+      }}
+      onToggleSide={(itemId, side) => {
+        unlockAudio();
+        const toggled = !isWarmupSideDone(session.warmupDone, itemId, side);
+        if (toggled && !isWarmupSideDone(session.warmupDone, itemId, otherSide(side))) startSwitch(otherSide(side));
+        else stopSwitch();
+        void change((s) => toggleWarmupSide(s, itemId, side));
       }}
       onTimer={(itemId) => {
         unlockAudio();
@@ -274,7 +307,7 @@ export function SessionScreen() {
             drafts={drafts}
             onDraft={(setId, d) => setDrafts((prev) => ({ ...prev, [setId]: d }))}
             onLog={log}
-            onClear={(exId, setId) => void change((s) => clearSet(s, exId, setId))}
+            onClear={clear}
             onTimer={(exId, setId) => {
               unlockAudio();
               setRest(null);
@@ -310,7 +343,7 @@ export function SessionScreen() {
               drafts={drafts}
               onDraft={(setId, d) => setDrafts((prev) => ({ ...prev, [setId]: d }))}
               onLog={(setId, v) => log(item.id, setId, v)}
-              onClear={(setId) => void change((s) => clearSet(s, item.id, setId))}
+              onClear={(setId, side) => clear(item.id, setId, side)}
               onTimer={(setId) => {
                 unlockAudio();
                 setRest(null);
@@ -386,6 +419,7 @@ export function SessionScreen() {
           }
           onDismiss={dismissRest}
           next={rest.next}
+          switching={rest.switching}
           keepPopOut
         />
       )}
@@ -555,6 +589,7 @@ export function SessionScreen() {
           <HoldTimer
             target={targetForSet(menuItem.target, planIndex(menuItem, timerSet))}
             unilateral={menuExercise.unilateral}
+            only={timerHalf ? otherSide(timerHalf) : undefined}
             onCancel={closeSheet}
             onDone={(values) => {
               log(menuItem.id, sheet.setId, values);

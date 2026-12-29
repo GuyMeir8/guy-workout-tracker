@@ -1,7 +1,7 @@
 import { isNegativesOnly, rowNegatives, type Round } from '../domain/rounds';
-import { formatResult, isSetLogged, type LastResult, type SetValues } from '../domain/session';
+import { formatResult, isSetDone, isSetLogged, type LastResult, type SetValues } from '../domain/session';
 import { isSkipped } from '../domain/superset';
-import type { Exercise, Look, SessionExercise } from '../domain/types';
+import type { Exercise, Look, SessionExercise, Side } from '../domain/types';
 import { SetRow, type Draft } from './ExerciseCard';
 import { CheckIcon, MoreIcon } from './icons';
 
@@ -16,7 +16,7 @@ interface RoundCardProps {
   drafts: Record<string, Draft>;
   onDraft: (setId: string, draft: Draft) => void;
   onLog: (exId: string, setId: string, values: SetValues) => void;
-  onClear: (exId: string, setId: string) => void;
+  onClear: (exId: string, setId: string, side?: Side) => void;
   onTimer: (exId: string, setId: string) => void;
   onGuide: (exId: string, setId: string) => void;
   onMenu: (exId: string) => void;
@@ -26,7 +26,7 @@ interface RoundCardProps {
 export function RoundCard({ round, count, exerciseById, lastFor, looks, drafts, ...on }: RoundCardProps) {
   const skipped = (r: SessionExercise) => isSkipped(r, 0) && !r.sets.some(isSetLogged);
   const toDo = round.rows.filter((r) => !skipped(r));
-  const complete = toDo.length > 0 && toDo.every((r) => r.sets.length > 0 && r.sets.every(isSetLogged));
+  const complete = toDo.length > 0 && toDo.every((r) => r.sets.length > 0 && r.sets.every(isSetDone));
   return (
     <section aria-label={`Set ${round.round}`} className="rounded-3xl bg-surface p-4">
       <h3 className="flex items-center gap-2 text-lg font-semibold">
@@ -78,7 +78,7 @@ export function RoundCard({ round, count, exerciseById, lastFor, looks, drafts, 
                     draft={drafts[set.id]}
                     onDraft={(d) => on.onDraft(set.id, d)}
                     onLog={(v) => on.onLog(row.id, set.id, v)}
-                    onClear={() => on.onClear(row.id, set.id)}
+                    onClear={(side) => on.onClear(row.id, set.id, side)}
                     onTimer={() => on.onTimer(row.id, set.id)}
                   />
                 ))}

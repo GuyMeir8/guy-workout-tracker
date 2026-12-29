@@ -1,9 +1,9 @@
 import { LogIn, LogOut, Play } from 'lucide-react';
 import { formatTarget } from '../domain/format';
 import { formatNegTarget, negativesOf, negTargetForSet } from '../domain/negatives';
-import { formatResult, isSetLogged, targetForSet, type LastResult, type SetValues } from '../domain/session';
+import { formatResult, isSetDone, isSetLogged, targetForSet, type LastResult, type SetValues } from '../domain/session';
 import { isSkipped, planIndex } from '../domain/superset';
-import type { Exercise, Look, SessionExercise, SetEntry } from '../domain/types';
+import type { Exercise, Look, SessionExercise, SetEntry, Side } from '../domain/types';
 import { Stepper } from './Stepper';
 import { CheckIcon, MoreIcon, TimerIcon } from './icons';
 
@@ -17,7 +17,7 @@ interface ExerciseCardProps {
   drafts: Record<string, Draft>;
   onDraft: (setId: string, draft: Draft) => void;
   onLog: (setId: string, values: SetValues) => void;
-  onClear: (setId: string) => void;
+  onClear: (setId: string, side?: Side) => void;
   onTimer: (setId: string) => void;
   onAddSet: () => void;
   onRemoveSet: (setId: string) => void;
@@ -35,7 +35,7 @@ export function ExerciseCard(props: ExerciseCardProps) {
   const neg = negativesOf(exercise) && item.negatives ? item.negatives : null;
   const skipped = (set: SetEntry, i: number) => isSkipped(item, i) && !isSetLogged(set);
   const toDo = item.sets.filter((set, i) => !skipped(set, i));
-  const complete = toDo.length > 0 && toDo.every(isSetLogged);
+  const complete = toDo.length > 0 && toDo.every(isSetDone);
   const lastSet = item.sets.at(-1);
 
   return (
@@ -106,7 +106,7 @@ export function ExerciseCard(props: ExerciseCardProps) {
             draft={props.drafts[set.id]}
             onDraft={(d) => props.onDraft(set.id, d)}
             onLog={(v) => props.onLog(set.id, v)}
-            onClear={() => props.onClear(set.id)}
+            onClear={(side) => props.onClear(set.id, side)}
             onTimer={() => props.onTimer(set.id)}
           />
         ))}
@@ -150,35 +150,42 @@ interface SetRowProps {
   draft?: Draft;
   onDraft: (d: Draft) => void;
   onLog: (v: SetValues) => void;
-  onClear: () => void;
+  /** Per side: undoes only that side. */
+  onClear: (side?: Side) => void;
   onTimer: () => void;
 }
 
 export function SetRow({ index, name, set, target, negTarget, onGuide, exercise, look, draft, onDraft, onLog, onClear, onTimer }: SetRowProps) {
-  const logged = isSetLogged(set);
+  const logged = isSetDone(set);
+  const leftLogged = typeof set.left === 'number';
+  const rightLogged = typeof set.right === 'number';
   const step = exercise.kind === 'hold' ? 5 : 1;
   const unit = exercise.kind === 'hold' ? 'seconds' : 'reps';
 
   // Shown value: what was logged, else what you adjusted, else the target.
   const value = logged ? (set.value ?? target) : (draft?.value ?? target);
-  const left = logged ? (set.left ?? target) : (draft?.left ?? target);
-  const right = logged ? (set.right ?? target) : (draft?.right ?? target);
+  const left = set.left ?? draft?.left ?? target;
+  const right = set.right ?? draft?.right ?? target;
 
   const negs = negTarget === null ? null : logged ? (set.negatives ?? 0) : (draft?.negatives ?? negTarget);
   // Inside a set of its own, a row can be negatives only.
   const negativesOnly = negs !== null && target === 0 && !set.value;
-  const current: SetValues = exercise.unilateral ? { left, right } : negs === null ? { value } : { value, negatives: negs };
+  const current: SetValues = negs === null ? { value } : { value, negatives: negs };
 
   // Adjusting a logged set saves straight away; otherwise it's a draft.
   const change = (patch: Draft) => {
     if (!logged) return onDraft({ ...draft, ...patch });
     onLog(
-      exercise.unilateral
-        ? { left: patch.left ?? left, right: patch.right ?? right }
-        : negs === null
-          ? { value: patch.value ?? value }
-          : { value: patch.value ?? value, negatives: patch.negatives ?? negs },
+      negs === null
+        ? { value: patch.value ?? value }
+        : { value: patch.value ?? value, negatives: patch.negatives ?? negs },
     );
+  };
+  // Per side, each side is logged (and adjusted) on its own.
+  const changeSide = (side: Side, v: number) => {
+    const patch = side === 'left' ? { left: v } : { right: v };
+    if (side === 'left' ? leftLogged : rightLogged) onLog(patch);
+    else onDraft({ ...draft, ...patch });
   };
 
   return (
@@ -196,8 +203,8 @@ export function SetRow({ index, name, set, target, negTarget, onGuide, exercise,
       <div className="flex flex-1 flex-col gap-1.5">
         {exercise.unilateral ? (
           <>
-            <Stepper label="L" value={left} step={step} pending={!logged} onChange={(v) => change({ left: v })} ariaLabel={`${name} left ${unit}`} />
-            <Stepper label="R" value={right} step={step} pending={!logged} onChange={(v) => change({ right: v })} ariaLabel={`${name} right ${unit}`} />
+            <Stepper label="L" value={left} step={step} pending={!leftLogged} onChange={(v) => changeSide('left', v)} ariaLabel={`${name} left ${unit}`} />
+            <Stepper label="R" value={right} step={step} pending={!rightLogged} onChange={(v) => changeSide('right', v)} ariaLabel={`${name} right ${unit}`} />
           </>
         ) : negs !== null ? (
           <>
@@ -253,17 +260,39 @@ export function SetRow({ index, name, set, target, negTarget, onGuide, exercise,
         )}
       </div>
 
-      <button
-        type="button"
-        aria-label={logged ? `Undo ${name}` : `Log ${name}`}
-        aria-pressed={logged}
-        onClick={() => (logged ? onClear() : onLog(current))}
-        className={`grid h-12 w-14 ${negs === null ? 'shrink-0' : 'min-w-10'} place-items-center self-stretch rounded-xl transition-all active:scale-95 ${
-          logged ? 'bg-accent text-accent-fg' : 'border border-edge text-muted'
-        }`}
-      >
-        <CheckIcon />
-      </button>
+      {exercise.unilateral ? (
+        <div className="flex w-14 min-w-11 flex-col gap-1.5 self-stretch">
+          {(['left', 'right'] as const).map((side) => {
+            const on = side === 'left' ? leftLogged : rightLogged;
+            return (
+              <button
+                key={side}
+                type="button"
+                aria-label={`${on ? 'Undo' : 'Log'} ${name} ${side}`}
+                aria-pressed={on}
+                onClick={() => (on ? onClear(side) : onLog(side === 'left' ? { left } : { right }))}
+                className={`grid min-h-11 w-full flex-1 place-items-center rounded-xl transition-all active:scale-95 ${
+                  on ? 'bg-accent text-accent-fg' : 'border border-edge text-muted'
+                }`}
+              >
+                <CheckIcon />
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <button
+          type="button"
+          aria-label={logged ? `Undo ${name}` : `Log ${name}`}
+          aria-pressed={logged}
+          onClick={() => (logged ? onClear() : onLog(current))}
+          className={`grid h-12 w-14 ${negs === null ? 'shrink-0' : 'min-w-10'} place-items-center self-stretch rounded-xl transition-all active:scale-95 ${
+            logged ? 'bg-accent text-accent-fg' : 'border border-edge text-muted'
+          }`}
+        >
+          <CheckIcon />
+        </button>
+      )}
     </li>
   );
 }
