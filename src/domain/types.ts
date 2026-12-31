@@ -149,6 +149,15 @@ export type Side = 'left' | 'right';
 /** Dips: facing into the bedroom, or out to the hallway. */
 export type Look = 'in' | 'out';
 
+/** The rubber band used for pull-ups. */
+export interface BandSetup {
+  loops: number;
+  /** Which side of the middle it hangs, for the whole workout. */
+  side: Side;
+  /** Loops for the next pull workout, if changed in the review. */
+  nextLoops?: number;
+}
+
 export type SessionStatus = 'in_progress' | 'completed';
 
 export interface Session extends Entity {
@@ -167,6 +176,8 @@ export interface Session extends Entity {
   reviewedAt?: Timestamp | null;
   /** Which way the first set of dips faced (see domain/look). Set once dips are logged. */
   lookFirst?: Look;
+  /** Pull workouts: the rubber band that day (see domain/band). Set once a set is logged. */
+  band?: BandSetup;
 }
 
 // ---------------------------------------------------------------------------

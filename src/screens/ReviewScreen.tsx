@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
-import { saveReview } from '../db/sessions';
+import { saveReview, updateSession } from '../db/sessions';
 import { buildReview, sameTarget, type ReviewItem, type ReviewOutcome } from '../domain/review';
-import { formatResult, loggedSetCount } from '../domain/session';
+import { formatResult, loggedSetCount, otherSide } from '../domain/session';
+import { formatLoops } from '../domain/band';
 import { formatTarget } from '../domain/format';
 import type { Exercise, ID } from '../domain/types';
 import { formatStep } from '../domain/rounds';
@@ -16,6 +17,7 @@ import { NegTargetEditor } from '../components/NegTargetEditor';
 import { formatNegTarget, negativesOf } from '../domain/negatives';
 import { MAX_LINES, TrendChart } from '../components/TrendChart';
 import { workoutTrends, type TrendLine } from '../domain/trends';
+import { Stepper } from '../components/Stepper';
 import { CheckIcon } from '../components/icons';
 
 const OUTCOME: Record<ReviewOutcome, { label: string; className: string }> = {
@@ -168,6 +170,7 @@ export function ReviewScreen() {
   const navigate = useNavigate();
   const [edits, setEdits] = useState<Record<ID, number[]>>({});
   const [negEdits, setNegEdits] = useState<Record<ID, number[]>>({});
+  const [loopsEdit, setLoopsEdit] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
 
   const data = useLiveQuery(async () => {
@@ -199,6 +202,8 @@ export function ReviewScreen() {
   if (!session || session.deletedAt) return <Navigate to="/" replace />;
 
   const reviewed = !!session.reviewedAt;
+  const band = session.band;
+  const nextLoops = loopsEdit ?? band?.nextLoops ?? band?.loops ?? 0;
   const valueOf = (r: ReviewItem) => edits[r.item.id] ?? r.next;
   const negOf = (r: ReviewItem) => (r.nextNegatives ? (negEdits[r.item.id] ?? r.nextNegatives) : undefined);
   const planItems = review.filter((r) => r.templateExerciseId);
@@ -222,6 +227,8 @@ export function ReviewScreen() {
         const n = negOf(r);
         if (n) negatives.set(r.templateExerciseId!, n);
       }
+    if (band && loopsEdit !== null && (!keepTargets || planItems.length === 0))
+      await updateSession(session.id, (s) => (s.band ? { ...s, band: { ...s.band, nextLoops: loopsEdit } } : s));
     await saveReview(session.id, targets, negatives);
     navigate('/', { replace: true });
   };
@@ -269,6 +276,22 @@ export function ReviewScreen() {
               />
             )).slice(0, trends.dates.length < 2 ? 1 : undefined);
           })}
+        {band && (
+          <section aria-label="Rubber band" className="rounded-3xl bg-surface p-4">
+            <h3 className="font-semibold">Rubber band</h3>
+            <p className="mt-1 text-sm text-muted">
+              Today {formatLoops(band.loops)}, slightly {band.side}. Next time slightly {otherSide(band.side)}.
+            </p>
+            <div className="mt-3 flex items-center justify-between">
+              <span className="text-sm font-medium">Loops next time</span>
+              {reviewed ? (
+                <span className="font-semibold tabular-nums">{nextLoops}</span>
+              ) : (
+                <Stepper value={nextLoops} onChange={setLoopsEdit} ariaLabel="loops next time" />
+              )}
+            </div>
+          </section>
+        )}
         {review.map((r) => (
           <ReviewCard
             key={r.item.id}

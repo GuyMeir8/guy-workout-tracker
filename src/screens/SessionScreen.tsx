@@ -56,6 +56,8 @@ import { tap, unlockAudio } from '../lib/feedback';
 import { setSessionNegTarget, setSessionTarget, stretchesOf } from '../domain/editing';
 import { followsPlan, increaseHint, sessionsWithoutChange } from '../domain/progression';
 import { firstLook, hasLook, looksBySet, otherLook } from '../domain/look';
+import { bandFor } from '../domain/band';
+import { BandCard } from '../components/BandCard';
 import { lookText } from '../components/LookBadge';
 import { IncreaseHint } from '../components/IncreaseHint';
 import { TargetEditor } from '../components/TargetEditor';
@@ -148,6 +150,8 @@ export function SessionScreen() {
 
   // Dips: look in or out, starting the other way than last time.
   const lookFirst = firstLook(session, data.sessions, exerciseById);
+  // Pull workouts: loops as last time, on the other side.
+  const band = bandFor(session, template, data.sessions);
   const looks = looksBySet(session, lookFirst, exerciseById);
 
   // Per side: a few seconds to change sides, always (it isn't a rest).
@@ -163,7 +167,8 @@ export function SessionScreen() {
     unlockAudio();
     const before = session.exercises.find((e) => e.id === exId)?.sets.find((s) => s.id === setId);
     void change((s) => {
-      const next = logSet(s, exId, setId, values);
+      const logged = logSet(s, exId, setId, values);
+      const next = band && !logged.band ? { ...logged, band } : logged;
       return looks.has(setId) && lookFirst && !next.lookFirst ? { ...next, lookFirst } : next;
     });
     const after = logSet(session, exId, setId, values);
@@ -291,6 +296,7 @@ export function SessionScreen() {
 
       <div className="animate-rise-in mt-4 space-y-3">
         <IncreaseHint text={hint} />
+        {band && <BandCard band={band} onChange={(b) => void change((s) => ({ ...s, band: b }))} />}
         {template?.startWithRun && <RunCard session={session} />}
 
         {checklist('Stretches', stretches)}
