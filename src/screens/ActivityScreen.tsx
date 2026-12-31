@@ -10,6 +10,7 @@ import {
   formatPace,
   paceSecPerKm,
 } from "../domain/activities";
+import { DEFAULT_RUN_KM } from "../domain/running";
 import type { Activity } from "../domain/types";
 import { Sheet } from "../components/Sheet";
 import { PageHeader, useGoBack } from "../components/ui";
@@ -32,7 +33,10 @@ function toDraft(
     typeId: a.typeId,
     date: a.date,
     min: a.durationSec ? String(Math.floor(a.durationSec / 60)) : "",
-    sec: a.durationSec % 60 ? String(a.durationSec % 60) : "",
+    sec:
+      a.durationSec % 60 || (a.durationSec && a.typeId === "run")
+        ? String(a.durationSec % 60).padStart(2, "0")
+        : "",
     fields: Object.fromEntries(
       Object.entries(a.data).map(([k, v]) => [k, String(v)]),
     ),
@@ -56,7 +60,7 @@ export function ActivityScreen() {
     [id],
   );
   // New logs start with the distance and text fields (like yoga style) of
-  // your last activity of the same type.
+  // your last activity of the same type; runs always start at the usual distance.
   const lastFields = useLiveQuery(async () => {
     if (!isNew) return {};
     const out: Record<string, Record<string, string>> = {};
@@ -68,6 +72,7 @@ export function ActivityScreen() {
         (out[a.typeId] ??= {})[k] = String(v);
       }
     }
+    out.run = { ...out.run, distanceKm: String(DEFAULT_RUN_KM) };
     return out;
   }, [isNew]);
   const [showNotes, setShowNotes] = useState(false);
@@ -183,6 +188,7 @@ export function ActivityScreen() {
             value={draft.fields[f.key] ?? ""}
             onChange={(v) => setField(f.key, v)}
             next="activity-min"
+            advanceOnPause={draft.typeId === "run"}
             placeholder=""
             className={inputClass}
           />
@@ -289,6 +295,8 @@ export function ActivityScreen() {
                   label="Seconds"
                   inputId="activity-sec"
                   maxDigits={2}
+                  leadingZero
+                  advanceAfter={draft.typeId === "run" ? 2 : undefined}
                   value={draft.sec}
                   onChange={(v) => set({ sec: v })}
                   className={inputClass}

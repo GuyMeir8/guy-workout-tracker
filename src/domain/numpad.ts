@@ -8,6 +8,8 @@ export interface PadOptions {
   maxDigits?: number;
   /** Most digits after the point. */
   maxDecimals?: number;
+  /** Keep a zero in front, e.g. "04" seconds. */
+  leadingZero?: boolean;
 }
 
 /**
@@ -16,7 +18,7 @@ export interface PadOptions {
  * over selected text.
  */
 export function applyPadKey(value: string, key: PadKey, fresh: boolean, opts: PadOptions = {}): string {
-  const { decimal = false, maxDigits = 4, maxDecimals = 2 } = opts;
+  const { decimal = false, maxDigits = 4, maxDecimals = 2, leadingZero = false } = opts;
   if (key === 'back') return fresh ? '' : value.slice(0, -1);
   const base = fresh ? '' : value;
   if (key === '.') {
@@ -25,7 +27,7 @@ export function applyPadKey(value: string, key: PadKey, fresh: boolean, opts: Pa
   }
   const [int, frac] = base.split('.');
   if (frac !== undefined) return frac.length >= maxDecimals ? value : base + key;
-  if (int === '0') return key; // no leading zeros
+  if (int === '0' && !leadingZero) return key;
   return int.length >= maxDigits ? value : base + key;
 }
 

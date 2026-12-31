@@ -29,6 +29,8 @@ const getActive = () => active;
 /** Closes the number pad (e.g. before saving). */
 export const closeNumberPad = () => setActive(null);
 
+const ADVANCE_PAUSE_MS = 1000;
+
 export interface NumberInputProps extends PadOptions {
   value: string;
   onChange: (v: string) => void;
@@ -39,8 +41,10 @@ export interface NumberInputProps extends PadOptions {
   autoFocus?: boolean;
   /** Id (from `inputId`) of the box the pad's Next key moves to; without it the key says Done. */
   next?: string;
-  /** Moves on to `next` by itself once this many digits are typed. */
+  /** Moves on to `next` by itself once this many digits are typed; without `next` the pad closes. */
   advanceAfter?: number;
+  /** Moves on to `next` after a short pause in typing, for numbers of any length (6, 10, 6.5). */
+  advanceOnPause?: boolean;
   /** Stable id other boxes can point `next` at. */
   inputId?: string;
   /** Called when the pad closes or moves on from this box. */
@@ -58,6 +62,7 @@ export function NumberInput({
   autoFocus,
   next,
   advanceAfter,
+  advanceOnPause,
   inputId,
   onCommit,
   onDone,
@@ -72,8 +77,12 @@ export function NumberInput({
   const ref = useRef<HTMLButtonElement>(null);
 
   // Latest props for the key handlers.
-  const latest = useRef({ value, onChange, onCommit, onDone, next, advanceAfter, pad, fresh });
-  latest.current = { value, onChange, onCommit, onDone, next, advanceAfter, pad, fresh };
+  const latest = useRef({ value, onChange, onCommit, onDone, next, advanceAfter, advanceOnPause, pad, fresh });
+  latest.current = { value, onChange, onCommit, onDone, next, advanceAfter, advanceOnPause, pad, fresh };
+
+  const pause = useRef<number | undefined>(undefined);
+  // Leaving the box any other way cancels the jump.
+  useEffect(() => () => window.clearTimeout(pause.current), [isActive]);
 
   useEffect(() => {
     if (autoFocus) setActive(id);
@@ -100,14 +109,19 @@ export function NumberInput({
   const press = (key: PadKey) => {
     const l = latest.current;
     navigator.vibrate?.(8);
-    const advance = !!l.next && !!l.advanceAfter && fillsBox(l.value, key, l.fresh, l.advanceAfter);
+    window.clearTimeout(pause.current);
+    const advance = !!l.advanceAfter && fillsBox(l.value, key, l.fresh, l.advanceAfter);
     const v = applyPadKey(l.value, key, l.fresh, l.pad);
     // Update the copy now too, so fast typing (before the next render) builds on it.
     l.value = v;
     l.fresh = false;
     l.onChange(v);
     setFresh(false);
-    if (advance) setActive(l.next!);
+    if (advance) setActive(l.next ?? null);
+    else if (l.advanceOnPause && l.next && /\d$/.test(v) && key !== 'back')
+      pause.current = window.setTimeout(() => {
+        if (getActive() === id) setActive(latest.current.next ?? null);
+      }, ADVANCE_PAUSE_MS);
   };
   const action = () => {
     const l = latest.current;
@@ -150,7 +164,11 @@ export function NumberInput({
         aria-label={label}
         data-number-input=""
         // Tapping the open box again keeps its number, to add digits (e.g. 10 → 105 minutes).
-        onClick={() => (isActive ? setFresh(false) : setActive(id))}
+        onClick={() => {
+          window.clearTimeout(pause.current);
+          if (isActive) setFresh(false);
+          else setActive(id);
+        }}
         className={`flex items-center overflow-hidden tabular-nums ${isActive ? '!border-accent' : ''} ${className}`}
       >
         <span className={`whitespace-nowrap ${value ? '' : 'text-muted'} ${isActive && fresh && value ? 'rounded bg-accent/30' : ''}`}>

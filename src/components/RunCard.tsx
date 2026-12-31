@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { deleteSessionRun, saveSessionRun, sessionRunId } from '../db/sessions';
 import { formatPace, paceSecPerKm } from '../domain/activities';
+import { DEFAULT_RUN_KM } from '../domain/running';
 import type { Session } from '../domain/types';
 import { NumberInput } from './NumberInput';
 import { ActivityIcon } from './activityIcons';
@@ -31,10 +32,10 @@ export function RunCard({ session }: { session: Session }) {
   // Fill the boxes from what's saved, once it has loaded.
   useEffect(() => {
     if (run === undefined || form !== null) return;
-    const km = run && typeof run.data.distanceKm === 'number' ? String(run.data.distanceKm) : '';
+    const km = run && typeof run.data.distanceKm === 'number' ? String(run.data.distanceKm) : !run && session.status === 'in_progress' ? String(DEFAULT_RUN_KM) : '';
     const d = run?.durationSec ?? 0;
-    setForm({ km, min: d ? String(Math.floor(d / 60)) : '', sec: d % 60 ? String(d % 60) : '' });
-  }, [run, form]);
+    setForm({ km, min: d ? String(Math.floor(d / 60)) : '', sec: d ? String(d % 60).padStart(2, '0') : '' });
+  }, [run, form, session.status]);
 
   if (!form) return null;
 
@@ -48,7 +49,8 @@ export function RunCard({ session }: { session: Session }) {
     const f = latest.current;
     if (!f) return;
     const { km, durationSec } = values(f);
-    if (!km && !durationSec) {
+    // The distance filled in by itself doesn't make a run: that takes a time.
+    if (!durationSec && (!km || km === DEFAULT_RUN_KM)) {
       if (run) void deleteSessionRun(session.id);
       return;
     }
@@ -79,6 +81,7 @@ export function RunCard({ session }: { session: Session }) {
             onCommit={commit}
             inputId="run-km"
             next="run-min"
+            advanceOnPause
             className={inputClass}
           />
         </label>
@@ -107,6 +110,8 @@ export function RunCard({ session }: { session: Session }) {
             onChange={(v) => setForm({ ...form, sec: v })}
             onCommit={commit}
             inputId="run-sec"
+            advanceAfter={2}
+            leadingZero
             className={inputClass}
           />
         </label>

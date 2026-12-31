@@ -1,9 +1,10 @@
-import { LogIn, LogOut, Play } from 'lucide-react';
+import { Play } from 'lucide-react';
 import { formatTarget } from '../domain/format';
 import { formatNegTarget, negativesOf, negTargetForSet } from '../domain/negatives';
 import { formatResult, isSetDone, isSetLogged, targetForSet, type LastResult, type SetValues } from '../domain/session';
 import { isSkipped, planIndex } from '../domain/superset';
 import type { Exercise, Look, SessionExercise, SetEntry, Side } from '../domain/types';
+import { LookBadge } from './LookBadge';
 import { Stepper } from './Stepper';
 import { CheckIcon, MoreIcon, TimerIcon } from './icons';
 
@@ -190,52 +191,41 @@ export function SetRow({ index, name, set, target, negTarget, onGuide, exercise,
 
   return (
     <li
-      className={`flex items-center gap-2 rounded-2xl py-1.5 pr-1.5 pl-3 transition-colors ${
+      className={`rounded-2xl py-1.5 pr-1.5 pl-3 transition-colors ${
         logged ? 'bg-accent-soft' : 'border border-edge bg-bg/40'
       }`}
     >
-      {index !== undefined && (
-        <span className={`w-4 text-sm font-semibold tabular-nums ${logged ? 'text-accent' : 'text-muted'}`}>
-          {index + 1}
-        </span>
-      )}
-
-      <div className="flex flex-1 flex-col gap-1.5">
-        {exercise.unilateral ? (
-          <>
-            <Stepper label="L" value={left} step={step} pending={!leftLogged} onChange={(v) => changeSide('left', v)} ariaLabel={`${name} left ${unit}`} />
-            <Stepper label="R" value={right} step={step} pending={!rightLogged} onChange={(v) => changeSide('right', v)} ariaLabel={`${name} right ${unit}`} />
-          </>
-        ) : negs !== null ? (
-          <>
-            {!negativesOnly && (
-              <div className="flex items-center gap-1">
-                <span className="w-7 text-xs font-semibold text-muted">reps</span>
-                <Stepper value={value} step={1} pending={!logged} onChange={(v) => change({ value: v })} ariaLabel={`${name} reps`} />
-              </div>
-            )}
-            <div className="flex items-center gap-1">
-              <span className="w-7 text-xs font-semibold text-muted">neg</span>
-              <Stepper value={negs} step={1} pending={!logged} onChange={(v) => change({ negatives: v })} ariaLabel={`${name} negatives`} />
-            </div>
-          </>
-        ) : (
-          <Stepper value={value} step={step} pending={!logged} onChange={(v) => change({ value: v })} ariaLabel={`${name} ${unit}`} />
-        )}
-      </div>
-
-      {/* With a look symbol, the guide or timer goes under it so the row still fits a phone. */}
-      <div className={look ? 'flex w-11 min-w-6 flex-col items-stretch gap-1' : 'contents'}>
-        {look && (
-          <span
-            role="img"
-            aria-label={look === 'in' ? 'Look in' : 'Look out'}
-            className={`grid justify-items-center gap-0.5 text-xs font-semibold ${look === 'in' ? 'text-accent' : 'text-fg'}`}
-          >
-            {look === 'in' ? <LogIn size={20} /> : <LogOut size={20} />}
-            {look === 'in' ? 'In' : 'Out'}
+      {look && <LookBadge look={look} />}
+      <div className="flex items-center gap-2">
+        {index !== undefined && (
+          <span className={`w-4 text-sm font-semibold tabular-nums ${logged ? 'text-accent' : 'text-muted'}`}>
+            {index + 1}
           </span>
         )}
+
+        <div className="flex flex-1 flex-col gap-1.5">
+          {exercise.unilateral ? (
+            <>
+              <Stepper label="L" value={left} step={step} pending={!leftLogged} onChange={(v) => changeSide('left', v)} ariaLabel={`${name} left ${unit}`} />
+              <Stepper label="R" value={right} step={step} pending={!rightLogged} onChange={(v) => changeSide('right', v)} ariaLabel={`${name} right ${unit}`} />
+            </>
+          ) : negs !== null ? (
+            <>
+              {!negativesOnly && (
+                <div className="flex items-center gap-1">
+                  <span className="w-7 text-xs font-semibold text-muted">reps</span>
+                  <Stepper value={value} step={1} pending={!logged} onChange={(v) => change({ value: v })} ariaLabel={`${name} reps`} />
+                </div>
+              )}
+              <div className="flex items-center gap-1">
+                <span className="w-7 text-xs font-semibold text-muted">neg</span>
+                <Stepper value={negs} step={1} pending={!logged} onChange={(v) => change({ negatives: v })} ariaLabel={`${name} negatives`} />
+              </div>
+            </>
+          ) : (
+            <Stepper value={value} step={step} pending={!logged} onChange={(v) => change({ value: v })} ariaLabel={`${name} ${unit}`} />
+          )}
+        </div>
 
         {onGuide && !logged && (
           <button
@@ -258,41 +248,41 @@ export function SetRow({ index, name, set, target, negTarget, onGuide, exercise,
             <TimerIcon />
           </button>
         )}
-      </div>
 
-      {exercise.unilateral ? (
-        <div className="flex w-14 min-w-11 flex-col gap-1.5 self-stretch">
-          {(['left', 'right'] as const).map((side) => {
-            const on = side === 'left' ? leftLogged : rightLogged;
-            return (
-              <button
-                key={side}
-                type="button"
-                aria-label={`${on ? 'Undo' : 'Log'} ${name} ${side}`}
-                aria-pressed={on}
-                onClick={() => (on ? onClear(side) : onLog(side === 'left' ? { left } : { right }))}
-                className={`grid min-h-11 w-full flex-1 place-items-center rounded-xl transition-all active:scale-95 ${
-                  on ? 'bg-accent text-accent-fg' : 'border border-edge text-muted'
-                }`}
-              >
-                <CheckIcon />
-              </button>
-            );
-          })}
-        </div>
-      ) : (
-        <button
-          type="button"
-          aria-label={logged ? `Undo ${name}` : `Log ${name}`}
-          aria-pressed={logged}
-          onClick={() => (logged ? onClear() : onLog(current))}
-          className={`grid h-12 w-14 ${negs === null ? 'shrink-0' : 'min-w-10'} place-items-center self-stretch rounded-xl transition-all active:scale-95 ${
-            logged ? 'bg-accent text-accent-fg' : 'border border-edge text-muted'
-          }`}
-        >
-          <CheckIcon />
-        </button>
-      )}
+        {exercise.unilateral ? (
+          <div className="flex w-14 min-w-11 flex-col gap-1.5 self-stretch">
+            {(['left', 'right'] as const).map((side) => {
+              const on = side === 'left' ? leftLogged : rightLogged;
+              return (
+                <button
+                  key={side}
+                  type="button"
+                  aria-label={`${on ? 'Undo' : 'Log'} ${name} ${side}`}
+                  aria-pressed={on}
+                  onClick={() => (on ? onClear(side) : onLog(side === 'left' ? { left } : { right }))}
+                  className={`grid min-h-11 w-full flex-1 place-items-center rounded-xl transition-all active:scale-95 ${
+                    on ? 'bg-accent text-accent-fg' : 'border border-edge text-muted'
+                  }`}
+                >
+                  <CheckIcon />
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <button
+            type="button"
+            aria-label={logged ? `Undo ${name}` : `Log ${name}`}
+            aria-pressed={logged}
+            onClick={() => (logged ? onClear() : onLog(current))}
+            className={`grid h-12 w-14 ${negs === null ? 'shrink-0' : 'min-w-10'} place-items-center self-stretch rounded-xl transition-all active:scale-95 ${
+              logged ? 'bg-accent text-accent-fg' : 'border border-edge text-muted'
+            }`}
+          >
+            <CheckIcon />
+          </button>
+        )}
+      </div>
     </li>
   );
 }

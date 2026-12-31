@@ -56,6 +56,7 @@ import { tap, unlockAudio } from '../lib/feedback';
 import { setSessionNegTarget, setSessionTarget, stretchesOf } from '../domain/editing';
 import { followsPlan, increaseHint, sessionsWithoutChange } from '../domain/progression';
 import { firstLook, hasLook, looksBySet, otherLook } from '../domain/look';
+import { lookText } from '../components/LookBadge';
 import { IncreaseHint } from '../components/IncreaseHint';
 import { TargetEditor } from '../components/TargetEditor';
 import { useGoBack } from '../components/ui';
@@ -454,7 +455,7 @@ export function SessionScreen() {
                 }}
                 className="h-14 w-full rounded-2xl bg-surface-2 px-4 text-left font-medium active:bg-line"
               >
-                Start with look {otherLook(lookFirst)} today
+                Start {lookText(otherLook(lookFirst)).toLowerCase()} today
               </button>
             )}
             <button

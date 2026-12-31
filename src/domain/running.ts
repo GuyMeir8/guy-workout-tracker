@@ -9,6 +9,9 @@ export interface Run {
   createdAt: string;
 }
 
+/** Distance filled in for a new run. */
+export const DEFAULT_RUN_KM = 6;
+
 /** Runs with a distance and a time, oldest first. */
 export function runsOf(activities: readonly Activity[]): Run[] {
   return activities

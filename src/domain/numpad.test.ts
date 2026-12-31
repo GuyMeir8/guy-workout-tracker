@@ -22,6 +22,12 @@ describe('number pad', () => {
     expect(applyPadKey('78.4', '1', false, { decimal: true, maxDecimals: 1 })).toBe('78.4');
   });
 
+  it('keeps a zero in front for seconds', () => {
+    expect(applyPadKey('0', '4', false, { leadingZero: true, maxDigits: 2 })).toBe('04');
+    expect(applyPadKey('0', '0', false, { leadingZero: true, maxDigits: 2 })).toBe('00');
+    expect(applyPadKey('04', '7', true, { leadingZero: true, maxDigits: 2 })).toBe('7');
+  });
+
   it('limits the number of digits', () => {
     expect(applyPadKey('59', '1', false, { maxDigits: 2 })).toBe('59');
   });
