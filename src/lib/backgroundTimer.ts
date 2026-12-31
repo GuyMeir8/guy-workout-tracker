@@ -94,9 +94,19 @@ async function registration() {
   }
 }
 
-async function show(title: string, options: NotificationOptions & { renotify?: boolean; vibrate?: number[] }) {
+/**
+ * Shows a notification while `wanted` holds. It is checked again after each
+ * wait: you may have come back to the app meanwhile, and a notification that
+ * lands after the clean-up would stay on the phone for good.
+ */
+async function show(
+  title: string,
+  options: NotificationOptions & { renotify?: boolean; vibrate?: number[] },
+  wanted: () => boolean,
+) {
   if (!notificationsAllowed()) return;
   const reg = await registration();
+  if (!wanted()) return;
   const icon = new URL('pwa-192x192.png', reg?.scope ?? document.baseURI).href;
   const opts = { tag: TAG, icon, ...options };
   try {
@@ -105,13 +115,28 @@ async function show(title: string, options: NotificationOptions & { renotify?: b
   } catch {
     // Notifications not possible here; the in-app timer still works.
   }
+  if (!document.hidden) await closeNotification();
+  else if (!current) await closeNotification(true);
 }
 
-async function closeNotification() {
-  const reg = await registration();
-  const list = (await reg?.getNotifications({ tag: TAG })) ?? [];
-  list.forEach((n) => n.close());
+/** Removes the timer notification; with `countdownOnly` a "done" alert stays. */
+async function closeNotification(countdownOnly = false) {
+  try {
+    const reg = await registration();
+    const list = (await reg?.getNotifications({ tag: TAG })) ?? [];
+    // A new timer took over while waiting: the countdown showing is its own.
+    if (countdownOnly && current) return;
+    list.forEach((n) => {
+      if (!countdownOnly || n.data?.countdown) n.close();
+    });
+  } catch {
+    // Nothing to remove.
+  }
 }
+
+/** Still in another app, with the same timer running. */
+const stillCounting = (timer: BackgroundTimer) => () =>
+  document.hidden && current === timer && Date.now() < timer.endsAt;
 
 function tick() {
   if (!current) return;
@@ -123,7 +148,8 @@ function tick() {
     silent: true,
     renotify: false,
     requireInteraction: true,
-  });
+    data: { countdown: true },
+  }, stillCounting(current));
 }
 
 function stopTicking() {
@@ -148,7 +174,7 @@ function finish() {
     silent: false,
     renotify: true,
     vibrate: [300, 120, 300, 120, 300],
-  });
+  }, () => document.hidden);
 }
 
 function warn() {
@@ -161,7 +187,8 @@ function warn() {
     renotify: true,
     vibrate: [80, 60, 80],
     requireInteraction: true,
-  });
+    data: { countdown: true },
+  }, stillCounting(current));
 }
 
 function onVisibility() {
@@ -172,7 +199,11 @@ function onVisibility() {
   }
 }
 
-if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', onVisibility);
+  // Left over from last time, if the phone closed the app during a timer.
+  if (!document.hidden) void closeNotification();
+}
 
 /** Sets (or with null, clears) the timer shown while the app is in the background. */
 export function setBackgroundTimer(timer: BackgroundTimer | null): void {
@@ -182,7 +213,7 @@ export function setBackgroundTimer(timer: BackgroundTimer | null): void {
   current = timer;
   if (!timer) {
     // Keep a "done" alert that is already showing; remove a countdown.
-    if (!document.hidden) void closeNotification();
+    void closeNotification(document.hidden);
     return;
   }
   ender = window.setTimeout(finish, Math.max(0, timer.endsAt - Date.now()));
